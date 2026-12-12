@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Particle study</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a measuring instrument for a picture made of sand; hushed, exact
+   IDEA: a lab bench where a drawing is poured out as grains and watched through trackers
+   PICTURE: the full-screen cloud, rulers and tracker boxes drawn over it
+   COLOUR and TYPE: black or white paper, bone-white sand, one chosen light colour; Manrope, tiny tracked capitals as in the reference
+   LAYOUT: cloud fills the screen; title top left, pictures down the left, instrument rows along the bottom */
+:root{--bg:#050506;--ink:#e9e8e4;--mute:#7b7a76;--line:#2a2a2e}
+:root.white{--bg:#f2f1ed;--ink:#121214;--mute:#7a7972;--line:#d2d0c9}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:500 11px/1.5 Manrope,system-ui,sans-serif;letter-spacing:.18em;overflow:hidden;-webkit-font-smoothing:antialiased}
+#gl,#hud{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{pointer-events:none}
+#gl{cursor:crosshair;touch-action:none}
+button{font:inherit;letter-spacing:inherit;color:var(--mute);background:none;border:0;padding:6px 0;min-height:30px;cursor:pointer;text-transform:uppercase}
+button:hover,button[aria-pressed=true]{color:var(--ink)}
+button.tg[aria-pressed=true]{box-shadow:inset 0 -1px 0 var(--ink)}
+button:focus-visible,input:focus-visible,#line:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
+.tl{position:fixed;left:28px;top:22px;pointer-events:none}
+.tl b{display:block;font-size:15px;font-weight:500;letter-spacing:.42em}
+.tl b small{font-size:10px;letter-spacing:.24em;color:var(--mute);margin-left:12px}
+.tl span{display:block;color:var(--mute);margin-top:6px;line-height:1.75}
+.hint{position:fixed;top:14px;left:50%;transform:translateX(-50%);color:var(--mute);text-align:center;line-height:2;pointer-events:none;width:min(680px,60vw)}
+.tr{position:fixed;right:24px;top:20px;display:flex;flex-direction:column;align-items:center;gap:10px}
+.ic{width:30px;height:30px;display:grid;place-items:center;color:var(--ink)}
+.ic svg{width:22px;height:22px}
+.pics{position:fixed;left:28px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px}
+.pic{display:flex;align-items:center;gap:12px;padding:0;min-height:0}
+.pic canvas{width:42px;height:42px;display:block;border:1px solid transparent}
+.pic[aria-pressed=true] canvas{border-color:var(--ink)}
+.pic i{font-style:normal;font-size:10px}
+.add{width:42px;height:42px;border:1px solid var(--line);display:grid;place-items:center;font-size:16px;color:var(--mute);min-height:0;padding:0}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:10px 28px 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px 34px;align-items:end;pointer-events:none}
+.bar>*{pointer-events:auto}
+.col{display:flex;flex-direction:column;gap:2px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px}
+.k{color:var(--mute);opacity:.6;margin-left:10px}
+.lab{color:var(--mute);opacity:.75;margin-right:4px}
+.sl{display:flex;align-items:center;gap:10px;color:var(--mute)}
+.sl input{-webkit-appearance:none;appearance:none;width:80px;height:24px;background:transparent;cursor:pointer}
+.sl input::-webkit-slider-runnable-track{height:1px;background:var(--line)}
+.sl input::-moz-range-track{height:1px;background:var(--line)}
+.sl input::-webkit-slider-thumb{-webkit-appearance:none;width:9px;height:9px;border-radius:50%;background:var(--ink);margin-top:-4px}
+.sl input::-moz-range-thumb{width:9px;height:9px;border:0;border-radius:50%;background:var(--ink)}
+.linebox{display:flex;flex-direction:column;align-items:center;gap:6px;color:var(--mute)}
+#line{width:52px;height:52px;border:1px solid var(--line);touch-action:none;cursor:grab}
+.right{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.sw{width:13px;height:13px;border-radius:50%;padding:0;min-height:0;border:0;margin:0 3px}
+.sw[aria-pressed=true]{outline:1px solid var(--ink);outline-offset:3px}
+.cust{width:13px;height:13px;border-radius:50%;border:1px dashed var(--mute);overflow:hidden;position:relative;margin:0 3px}
+.cust input{position:absolute;inset:-6px;opacity:0;cursor:pointer}
+#credits{position:fixed;right:24px;top:180px;width:min(340px,80vw);background:var(--bg);border:1px solid var(--line);padding:18px;display:none;letter-spacing:.06em;font-size:12px;line-height:1.6;color:var(--mute);text-transform:none}
+#credits b{color:var(--ink);font-weight:600}
+.err{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:24px;color:var(--mute)}
+#drop{position:fixed;inset:0;border:1px dashed var(--ink);display:none;place-items:center;color:var(--ink);pointer-events:none}
+#tip{position:fixed;left:0;top:0;z-index:70;max-width:270px;padding:10px 12px 11px;background:var(--bg);border:1px solid var(--line);color:var(--ink);font-size:11.5px;font-weight:500;letter-spacing:.03em;line-height:1.55;text-transform:none;pointer-events:none;opacity:0;transform:translateY(3px);transition:opacity .14s,transform .14s;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+#tip.on{opacity:1;transform:none}
+#tip b{display:block;font-size:9.5px;font-weight:600;letter-spacing:.22em;text-transform:uppercase;margin-bottom:5px}
+#tip em{display:block;font-style:normal;color:var(--mute);margin-top:6px;font-size:10px;letter-spacing:.14em;text-transform:uppercase}
+#note{position:fixed;left:50%;top:64px;transform:translateX(-50%);color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:8px 14px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:65;text-align:center;max-width:90vw}
+#note.on{opacity:1}
+#show{position:fixed;right:24px;top:20px;display:none;font-size:9px;opacity:.45;z-index:60}
+#show:hover,#show:focus-visible{opacity:1}
+:root.clean #show{display:block}
+.tl,.hint,.tr,.pics,.bar,#credits{transition:opacity .3s}
+:root.clean .tl,:root.clean .hint,:root.clean .tr,:root.clean .pics,:root.clean .bar,:root.clean #credits{opacity:0;pointer-events:none}
+:root.clean .bar>*{pointer-events:none}
+.dim{opacity:.45}
+@media(max-width:900px){.hint{display:none}.bar{grid-template-columns:minmax(0,1fr) auto;padding:8px 16px 12px;gap:8px 18px}.mid{grid-column:1/-1;order:-1}.pics{top:auto;bottom:auto;top:96px;transform:none;flex-direction:row;left:16px}.pics .pic i{display:none}.tl{left:16px;top:14px}.sl input{width:56px}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="The cloud: every point has a place in each picture. Move or click to kick the sand, drag to turn it, scroll to zoom."></canvas>
+<canvas id="hud" aria-hidden="true"></canvas>
+
+<div class="tl"><b>PARTICLE STUDY <small>V3</small></b><span id="meta">WEIGHING THE SAND<br>524,288 POINTS<br>BY NAVEEN</span></div>
+<div class="hint">MOVE TO STIR · CLICK TO KICK · DRAG TO TURN · SCROLL TO ZOOM<br>HOVER ANY CONTROL TO SEE WHAT IT DOES · H HIDES THE CONTROLS</div>
+<div class="tr">
+  <button class="ic" id="paper" type="button" aria-label="Switch between black and white paper" data-tip="Paper|Switches between black paper (the sand glows) and white paper (the sand is drawn dark, like pencil)."><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor"/><path d="M12 1.5a10.5 10.5 0 0 1 0 21z" fill="currentColor"/></svg></button>
+  <button class="ic" id="full" type="button" aria-label="Full screen" data-tip="Full screen|Fills your whole screen with the sand. If this preview doesn't allow full screen, the controls hide instead so the sand gets the whole window. Press H any time to hide or show the controls."><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/></svg></button>
+  <button id="cbtn" type="button" style="font-size:9px" data-tip="Credits|Who made this, what it's built on, and how the depth is worked out.">CREDITS</button>
+</div>
+<div id="credits" role="dialog" aria-label="Credits"><b>Particle study, by Naveen.</b><br>Made with Three.js (MIT). The look and behaviour are a study of Gather Lite by DAO (gather.be-of-dao.com); all of the code here is new, written from scratch. Depth is guessed from each picture's brightness in the browser, not by a depth model.</div>
+
+<nav class="pics" id="pics" aria-label="Pictures"></nav>
+
+<div class="bar">
+  <div class="col">
+    <button id="next" type="button" data-tip="Next picture|Throws the sand into the air and gathers it into the next picture. How it travels is set by SWARM / MELT, how long it hangs by GATHER." data-key="Space">▶&nbsp;&nbsp;NEXT<span class="k">SPACE</span></button>
+    <button id="light" type="button" aria-pressed="false" data-tip="Light|Shines a coloured light across the sand so its bumps and ridges catch the colour. It follows your cursor, and drifts around on its own when the cursor is away. Pick the colour on the far right." data-key="S">●&nbsp;&nbsp;LIGHT<span class="k">S</span></button>
+    <button id="addb" type="button" data-tip="Add pictures|Choose up to four images (PNG, JPG or WebP) to replace the stand-in pictures. You can also drop files anywhere on the page. Nothing is uploaded: it all happens in your browser.">ADD PICTURES</button>
+    <input id="pick" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
+  </div>
+  <div class="col mid">
+    <div class="row">
+      <label class="sl" data-tip="Drift|How hard the sand blows off the shaded side of the drift line (the small LINE box on the right). All the way left: nothing blows away.">DRIFT <input id="sDrift" type="range" min="0" max="100" value="80"></label>
+      <label class="sl" data-tip="Splash|How hard your cursor and clicks throw the sand. Right: a sharp snap. Left: a slow, soft bloom.">SPLASH <input id="sSplash" type="range" min="0" max="100" value="70"></label>
+      <label class="sl" data-tip="Gather|How quickly the sand comes back together after NEXT. Right: almost at once. Left: it hangs in the air for a few seconds first. You see it on the next change of picture.">GATHER <input id="sGather" type="range" min="0" max="100" value="33"></label>
+      <label class="sl" data-tip="Depth|How far the bright parts of the picture stand out towards you. Drag the cloud sideways to turn it and see the depth.">DEPTH <input id="sDepth" type="range" min="0" max="100" value="80"></label>
+    </div>
+    <div class="row">
+      <span class="lab">TIME</span>
+      <label class="sl" data-f="speed" data-tip="Speed|Slows down or speeds up all the motion: drifting, kicks and gathering. Left: slow motion. Right: a little faster than normal.">SPEED <input id="sSpeed" type="range" min="0" max="100" value="85"></label>
+      <label class="sl" data-f="trail" data-tip="Trail length|How long the streaks behind moving grains take to fade. Right: long, lingering trails. Left: short ones. Moving this turns TRAILS on.">TRAIL <input id="sTrail" type="range" min="0" max="100" value="45"></label>
+    </div>
+    <div class="row">
+      <span class="lab">DRAW</span>
+      <button class="tg" data-d="track" aria-pressed="true" data-tip="Trackers|Little boxes that follow a few real grains and show their x, y and z position live. SEEK means that grain is still flying home.">TRACK</button>
+      <button class="tg" data-d="links" aria-pressed="true" data-tip="Links|Thin lines joining each tracked grain to its two nearest neighbours, like a constellation.">LINKS</button>
+      <button class="tg" data-d="scan" aria-pressed="false" data-tip="Scan|Every few seconds a thin slice of light passes through the picture from front to back. Grains at the slice's depth light up, so the picture briefly turns into glowing contour lines that follow its 3D shape. More DEPTH spreads the contours out.">SCAN</button>
+      <button class="tg" data-d="trails" aria-pressed="false" data-tip="Trails|Grains that are moving leave fading streaks behind them; the picture itself stays as it is. Set how long the streaks last with TRAIL, and slow everything down with SPEED.">TRAILS</button>
+      <button class="tg" data-d="marks" aria-pressed="true" data-tip="Marks|The ruler ticks, corner crosses and small readouts drawn around the frame.">MARKS</button>
+      <button class="tg" data-d="guide" aria-pressed="true" data-tip="Line on the picture|Draws the drift line onto the cloud itself, with the side that blows away shaded and small ticks pointing the way the sand goes. It lights up while you hover or move the LINE box.">LINE</button>
+      <span style="width:18px"></span>
+      <span class="lab">TRACKERS</span>
+      <button class="tg" data-t="11" aria-pressed="true" data-tip="Sparse|Follow 11 grains with trackers. Clicking again picks a fresh set of grains.">SPARSE</button>
+      <button class="tg" data-t="40" aria-pressed="false" data-tip="Dense|Follow 40 grains with trackers. Clicking again picks a fresh set of grains.">DENSE</button>
+    </div>
+  </div>
+  <div class="linebox"><span>LINE</span><canvas id="line" tabindex="0" data-tip="Drift line|Sand blows away from the shaded side of this line and then reforms. Drag the middle dot to move it, drag near an end to turn it, click either side to make that side the one that blows away. When it's selected: arrow keys turn and move it, F flips the side." aria-label="The drift line. Drag near the middle to move it, near an end to turn it, tap one side to make that side fade. Arrow keys turn and move it, F flips the side."></canvas></div>
+  <div class="right">
+    <div class="row"><span class="lab">TRAVEL</span><button class="tg" data-tr="0" aria-pressed="true" data-tip="Swarm|Between pictures, the sand swirls through the air like a flock of birds. Clicking replays the trip so you can watch it.">SWARM</button><button class="tg" data-tr="1" aria-pressed="false" data-tip="Melt|Between pictures, the sand pours downward like an hourglass, then climbs back into place. Clicking replays the trip so you can watch it.">MELT</button></div>
+    <div class="row" id="owRow"><span class="lab">ON WHITE</span><button class="tg" data-ow="neg" aria-pressed="true" data-tip="Negative (white paper only)|Sand piles up where the picture is bright, so on white paper the bright parts turn dark, like a film negative. On black paper this switches you to white.">NEGATIVE</button><button class="tg" data-ow="true" aria-pressed="false" data-tip="True (white paper only)|Sand piles up where the picture is dark instead, so on white paper the tones look like the original picture. On black paper this switches you to white.">TRUE</button></div>
+    <div class="row" id="lights"><span class="lab">LIGHT</span></div>
+  </div>
+</div>
+<div id="drop">DROP UP TO FOUR PICTURES</div>
+<div id="tip" role="tooltip"></div>
+<div id="note" aria-live="polite"></div>
+<button id="show" type="button" data-tip="Show controls|Brings all the controls back." data-key="H or Esc">SHOW CONTROLS</button>
+<div class="err" id="err">THIS BROWSER CANNOT DRAW THE SAND (WEBGL 2 WITH FLOAT TEXTURES IS NEEDED)</div>
+
+<!-- three.js lives in ./vendor/three, so the page needs no CDN. Open it through a local server, not by double-clicking (see README.txt). -->
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GPUComputationRenderer } from 'three/addons/misc/GPUComputationRenderer.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const $ = id => document.getElementById(id);
+const glc = $('gl'), hud = $('hud'), hx = hud.getContext('2d');
+const coarse = matchMedia('(pointer: coarse)').matches;
+const W = 1024; let H = coarse ? 256 : 512, N = W * H;
+function fail(msg) { const el = $('err'); el.style.display = 'grid'; el.style.zIndex = 50; el.style.background = 'rgba(0,0,0,.85)'; el.style.color = '#f1eee6';
+  el.innerHTML = 'THE SAND COULD NOT START ON THIS BROWSER<br><br><span style="font-size:12px;opacity:.75">' + String(msg).replace(/[<>&]/g, '').slice(0, 300) + '</span>'; }
+addEventListener('error', e => fail(e.message || 'script error'));
+addEventListener('unhandledrejection', e => fail((e.reason && e.reason.message) || e.reason || 'promise error'));
+const LIGHTS = [['Bone', '#ffe9c4'], ['Ice', '#d4e6ff'], ['Amber', '#ffa63d'], ['Ember', '#ff5a3a'], ['Jade', '#3fe0b5'], ['Violet', '#9b85ff']];
+const S = { pic: 0, white: false, trueWhite: false, melt: 0, light: false, lightCol: LIGHTS[0][1], track: true, links: true, scan: false, trails: false, marks: true, guide: true, nTrack: 11, speed: 1, fade: 0.052 };
+const LINE = { x: 0.42, y: 0.0, a: Math.PI / 2 - 0.12, side: -1 };   // a: direction of the line; side: which side fades
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: false, preserveDrawingBuffer: true, powerPreference: 'default' });
+  if (!renderer.extensions.has('EXT_color_buffer_float')) throw new Error('float');
+} catch (e) { fail(e && e.message === 'float' ? 'WebGL 2 is on, but float textures are not supported here.' : 'WebGL 2 is not available. In Chrome, turn on Settings > System > Use graphics acceleration, then relaunch.'); throw e; }
+glc.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('The graphics card dropped the drawing (WebGL context lost). Reload the page.'); });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.debug.onShaderError = (gl, program, vs, fs) => {
+  const log = (gl.getProgramInfoLog(program) || '') + ' ' + (gl.getShaderInfoLog(vs) || '') + ' ' + (gl.getShaderInfoLog(fs) || '');
+  fail('A shader would not compile on this graphics card: ' + log.trim());
+};
+renderer.autoClear = false;
+$('meta').innerHTML = `WEIGHING THE SAND<br>${N.toLocaleString('en-US')} POINTS<br>BY NAVEEN`;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 60);
+camera.position.set(0, 0, 4);
+const controls = new OrbitControls(camera, glc);
+Object.assign(controls, { enableDamping: true, dampingFactor: 0.07, enablePan: false, minDistance: 1.4, maxDistance: 10, rotateSpeed: 0.55 });
+
+/* trails: only moving grains are drawn into a float buffer that fades to black each frame; it is laid on the paper and the sharp picture is drawn on top, so the picture keeps its normal contrast.
+   A float buffer fades all the way out; the old 8-bit screen left grey ghosts behind once trails got long. */
+const fadeScene = new THREE.Scene(), blitScene = new THREE.Scene(), fadeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const quadV = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+const fadeMat = new THREE.ShaderMaterial({ vertexShader: quadV, fragmentShader: `uniform vec3 uBg; uniform float uFade; void main(){ gl_FragColor = vec4(uBg, uFade); }`,
+  uniforms: { uBg: { value: new THREE.Vector3(0, 0, 0) }, uFade: { value: 1 } }, transparent: true, depthTest: false, depthWrite: false });
+const trailRT = new THREE.WebGLRenderTarget(4, 4, { type: renderer.extensions.has('EXT_float_blend') ? THREE.FloatType : THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+const blitMat = new THREE.ShaderMaterial({ vertexShader: quadV, fragmentShader: `uniform sampler2D tMap; uniform vec3 uBg; uniform float uWhite; varying vec2 vUv;
+  void main(){ vec3 t = texture2D(tMap, vUv).rgb; gl_FragColor = vec4(clamp(mix(uBg + t, uBg - t, uWhite), 0.0, 1.0), 1.0); }`,
+  uniforms: { tMap: { value: trailRT.texture }, uBg: { value: new THREE.Vector3(5 / 255, 5 / 255, 6 / 255) }, uWhite: { value: 0 } }, depthTest: false, depthWrite: false });
+for (const [sc, mt] of [[fadeScene, fadeMat], [blitScene, blitMat]]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mt); q.frustumCulled = false; sc.add(q); }
+let trailReset = true, baseAlpha = 0.27;
+
+/* ---------- stand-in pictures, until real ones are dropped in ---------- */
+function sample(k) {
+  const c = document.createElement('canvas'); c.width = 960; c.height = 600;
+  const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 960, 600);
+  if (k === 0) {
+    const g = x.createLinearGradient(0, 150, 0, 450); g.addColorStop(0, '#fff'); g.addColorStop(1, '#9a9a9a');
+    x.fillStyle = g; x.font = '800 300px Manrope, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('NV', 330, 312);
+    const r = x.createRadialGradient(660, 250, 10, 700, 300, 150); r.addColorStop(0, '#fff'); r.addColorStop(1, '#5a5a5a');
+    x.fillStyle = r; x.beginPath(); x.arc(710, 300, 140, 0, 7); x.fill();
+  } else if (k === 1) {
+    const g = x.createRadialGradient(390, 230, 10, 480, 300, 250);
+    g.addColorStop(0, '#fff'); g.addColorStop(0.45, '#c4c4c4'); g.addColorStop(0.9, '#262626'); g.addColorStop(1, '#0b0b0b');
+    x.fillStyle = g; x.beginPath(); x.arc(480, 300, 250, 0, 7); x.fill();
+    for (let i = 0; i < 300; i++) { const cx = 230 + Math.random() * 500, cy = 50 + Math.random() * 500, rr = 3 + Math.random() ** 2 * 40; x.fillStyle = `rgba(0,0,0,${0.12 + Math.random() * 0.3})`; x.beginPath(); x.arc(cx, cy, rr, 0, 7); x.fill(); x.strokeStyle = 'rgba(255,255,255,.18)'; x.lineWidth = 1.5; x.beginPath(); x.arc(cx - 1, cy - 1, rr, 3.4, 5.4); x.stroke(); }
+    x.globalCompositeOperation = 'destination-in'; x.beginPath(); x.arc(480, 300, 250, 0, 7); x.fill();
+  } else if (k === 2) {
+    x.strokeStyle = '#fff'; x.lineCap = 'round';
+    for (let r = 0; r < 5; r++) {
+      x.beginPath();
+      for (let t = 0; t < 44; t += 0.02) { const rad = 6 + t * 5.9 + r * 2.2, px = 480 + Math.cos(t + r * 0.35) * rad, py = 300 + Math.sin(t + r * 0.35) * rad * 0.94; t ? x.lineTo(px, py) : x.moveTo(px, py); }
+      x.lineWidth = 4 - r * 0.7; x.globalAlpha = 1 - r * 0.16; x.stroke();
+    }
+  } else {
+    const d = x.createImageData(960, 600);
+    for (let j = 0; j < 600; j++) for (let i = 0; i < 960; i++) {
+      const a = Math.hypot(i - 380, j - 260), b = Math.hypot(i - 600, j - 350), m = Math.hypot(i - 480, j - 300);
+      const v = (Math.sin(a * 0.07) + Math.sin(b * 0.07)) * 0.25 + 0.5, mask = Math.max(0, 1 - m / 280);
+      const o = (j * 960 + i) * 4; d.data[o] = d.data[o + 1] = d.data[o + 2] = 255 * v * Math.min(1, mask * 2.2); d.data[o + 3] = 255;
+    }
+    x.putImageData(d, 0, 0);
+  }
+  return c;
+}
+
+/* ---------- weighing: a picture becomes 524k grains, with a guessed depth and its slope ---------- */
+function weigh(src, flip) {
+  const sc = Math.min(1, 520 / Math.max(src.width, src.height));
+  const w = Math.max(4, Math.round(src.width * sc)), h = Math.max(4, Math.round(src.height * sc));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(src, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, n = w * h, L = new Float32Array(n), Al = new Float32Array(n);
+  let mean = 0, ws = 0;
+  for (let i = 0; i < n; i++) { Al[i] = d[i * 4 + 3] / 255; L[i] = (0.2126 * d[i * 4] + 0.7152 * d[i * 4 + 1] + 0.0722 * d[i * 4 + 2]) / 255; mean += L[i] * Al[i]; ws += Al[i]; }
+  const ink = ws > 0 && mean / ws > 0.55;           // dark ink on light paper
+  const inv = ink !== flip;
+  const T = new Float32Array(n), Wt = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const v = (inv ? 1 - L[i] : L[i]) * Al[i]; T[i] = v; Wt[i] = v < 0.035 ? 0 : Math.pow(v, 1.2); }
+  /* depth: a soft dome under every bright area, plus the fine tone */
+  const g = document.createElement('canvas'); g.width = w; g.height = h; const gx = g.getContext('2d', { willReadFrequently: true });
+  const id = gx.createImageData(w, h); for (let i = 0; i < n; i++) { const v = Math.round(T[i] * 255); id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = v; id.data[i * 4 + 3] = 255; }
+  gx.putImageData(id, 0, 0);
+  const b = document.createElement('canvas'); b.width = w; b.height = h; const bx = b.getContext('2d', { willReadFrequently: true });
+  bx.fillStyle = '#000'; bx.fillRect(0, 0, w, h); bx.filter = `blur(${Math.round(Math.max(w, h) * 0.035)}px)`; bx.drawImage(g, 0, 0); bx.filter = 'none';
+  const bd = bx.getImageData(0, 0, w, h).data; let bmax = 1e-3; const Bl = new Float32Array(n);
+  for (let i = 0; i < n; i++) { Bl[i] = bd[i * 4] / 255; if (Bl[i] > bmax) bmax = Bl[i]; }
+  const D = new Float32Array(n); for (let i = 0; i < n; i++) D[i] = 0.68 * (Bl[i] / bmax) + 0.32 * T[i];
+  const cdf = new Float32Array(n); let acc = 0; for (let i = 0; i < n; i++) { acc += Wt[i]; cdf[i] = acc; }
+  const asp = w / h, X = Math.min(1.25, 0.82 * asp), Y = X / asp, slope = Math.max(w, h) / 34;
+  const A = new Float32Array(N * 4), B = new Float32Array(N * 4);
+  for (let i = 0; i < N; i++) {
+    let px, py, k;
+    if (acc > 0) { const u = Math.random() * acc; let lo = 0, hi = n - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cdf[m] < u) lo = m + 1; else hi = m; } k = lo; px = (k % w) + Math.random(); py = Math.floor(k / w) + Math.random(); }
+    else { px = Math.random() * w; py = Math.random() * h; k = Math.floor(py) * w + Math.floor(px); }
+    const cx = k % w, cy = Math.floor(k / w);
+    const dl = D[cy * w + Math.max(0, cx - 1)], dr = D[cy * w + Math.min(w - 1, cx + 1)], du = D[Math.max(0, cy - 1) * w + cx], dd = D[Math.min(h - 1, cy + 1) * w + cx];
+    A[i * 4] = (px / w - 0.5) * 2 * X; A[i * 4 + 1] = -(py / h - 0.5) * 2 * Y; A[i * 4 + 2] = D[k] + (Math.random() - 0.5) * 0.02; A[i * 4 + 3] = T[k];
+    B[i * 4] = -(dr - dl) * slope; B[i * 4 + 1] = (dd - du) * slope; B[i * 4 + 2] = Math.random(); B[i * 4 + 3] = 1;
+  }
+  return { A, B };
+}
+
+/* ---------- the sand, on the GPU ---------- */
+const COMMON = `
+uniform sampler2D tA;
+uniform float uTime, uDt, uChange, uHang, uMelt, uSplash, uDrift, uDepth, uMouseOn, uKick;
+uniform vec3 uMouse; uniform vec2 uMouseVel, uKickPos, uLineP, uLineN;
+float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+vec3 flow(vec3 p, float t){
+  return vec3(sin(p.y * 1.9 + cos(p.z * 2.7 + t * 0.4)) + 0.5 * sin(p.z * 3.1 - t * 0.3),
+              sin(p.z * 2.1 + cos(p.x * 2.3 - t * 0.33)) + 0.5 * sin(p.x * 2.9 + t * 0.25),
+              sin(p.x * 1.7 + cos(p.y * 2.5 + t * 0.27)));
+}
+float gatherAmt(float s1){ float since = uTime - uChange; float delay = s1 * uHang; return smoothstep(delay, delay + 0.35 + uHang * 0.6, since); }
+float isBlower(vec2 home, float s3, float g){ float sd = dot(home - uLineP, uLineN); return step(s3, smoothstep(0.0, 0.6, sd) * uDrift * 0.9) * step(0.98, g); }
+float lifeRate(float s2){ return (0.16 + 0.42 * s2) * (0.35 + uDrift); }
+`;
+const velShader = COMMON + `
+void main(){
+  vec2 uv = gl_FragCoord.xy / resolution.xy;
+  vec4 P = texture2D(texturePosition, uv);
+  vec3 p = P.xyz, v = texture2D(textureVelocity, uv).xyz;
+  vec4 A = texture2D(tA, uv);
+  float s1 = hash(uv * 91.7), s2 = hash(uv * 13.3 + 4.1), s3 = hash(uv * 57.1 + 9.7);
+  vec3 home = vec3(A.x, A.y, (A.z - 0.5) * uDepth);
+  float g = gatherAmt(s1);
+  vec3 fl = flow(p * 1.6, uTime);
+  vec3 swarm = fl * 2.4 - p * 0.32;
+  vec3 melt = vec3((home.x - p.x) * 1.4, -2.6 + (home.y - p.y) * 0.3, -p.z * 1.2);
+  float k = mix(0.5, 24.0, g) * (0.7 + 0.6 * s2);
+  vec3 acc = mix(mix(swarm, melt, uMelt), (home - p) * k + fl * 0.1, g);
+  float life = P.w;
+  if (isBlower(home.xy, s3, g) > 0.5) {
+    float rel = smoothstep(0.0, 0.12, life);
+    acc -= (home - p) * k * rel;
+    acc += (vec3(uLineN, 0.0) * 1.5 + fl * 0.9 + vec3(0.0, 0.2, 0.0)) * (1.5 + 8.0 * uDrift) * rel;
+    if (life + lifeRate(s2) * uDt >= 1.0) v = vec3(0.0);
+  }
+  vec2 dm = p.xy - uMouse.xy; float r = length(dm); float R = mix(0.36, 0.22, uSplash);
+  if (uMouseOn > 0.5 && r < R) {
+    float f = 1.0 - r / R; f *= f;
+    float spd = length(uMouseVel);
+    vec3 dir = normalize(vec3(dm / (r + 1e-4) + uMouseVel * 0.35, (s1 - 0.5) * 1.4));
+    acc += dir * f * mix(9.0, 75.0, uSplash) * (0.2 + min(spd, 4.0));
+  }
+  if (uKick > 0.001) {
+    vec2 dk = p.xy - uKickPos; float rk = length(dk);
+    if (rk < 0.65) { float f = 1.0 - rk / 0.65; acc += normalize(vec3(dk, (s2 - 0.5) * 1.2) + 1e-4) * f * f * uKick * mix(50.0, 220.0, uSplash); }
+  }
+  v += acc * uDt;
+  v *= exp(-uDt * mix(1.3, 5.2, uSplash));
+  gl_FragColor = vec4(v, 1.0);
+}`;
+const posShader = COMMON + `
+void main(){
+  vec2 uv = gl_FragCoord.xy / resolution.xy;
+  vec4 P = texture2D(texturePosition, uv);
+  vec3 v = texture2D(textureVelocity, uv).xyz;
+  vec4 A = texture2D(tA, uv);
+  float s1 = hash(uv * 91.7), s2 = hash(uv * 13.3 + 4.1), s3 = hash(uv * 57.1 + 9.7);
+  vec3 home = vec3(A.x, A.y, (A.z - 0.5) * uDepth);
+  float g = gatherAmt(s1);
+  float life = P.w;
+  if (isBlower(home.xy, s3, g) > 0.5) {
+    life += lifeRate(s2) * uDt;
+    if (life >= 1.0) { gl_FragColor = vec4(home, 0.0); return; }
+  } else {
+    life = max(life - uDt * 1.5, 0.0);
+  }
+  gl_FragColor = vec4(P.xyz + v * uDt, life);
+}`;
+const ptsVert = `
+uniform sampler2D tPos; uniform sampler2D tVel; uniform sampler2D tA; uniform sampler2D tB;
+uniform float uSize, uCamZ, uScan, uLightOn; uniform vec3 uLightPos; uniform vec2 uScanO; uniform float uScanW;
+varying float vMove; varying float vWake;
+attribute vec2 ref;
+varying float vA; varying float vShade; varying float vScan;
+void main(){
+  vec4 P = texture2D(tPos, ref); vec4 A = texture2D(tA, ref); vec4 B = texture2D(tB, ref);
+  float sp = length(texture2D(tVel, ref).xyz);
+  vec4 mv = modelViewMatrix * vec4(P.xyz, 1.0);
+  gl_Position = projectionMatrix * mv;
+  float fade = 1.0 - smoothstep(0.5, 1.0, P.w);
+  vA = (0.2 + 0.8 * A.w) * fade * (1.0 + min(sp * 0.2, 0.7)) * (0.85 + 0.3 * B.z);
+  vec3 n = normalize(vec3(B.xy, 1.0));
+  vec3 L = normalize(uLightPos - P.xyz);
+  vShade = uLightOn * pow(max(dot(n, L), 0.0), 1.6);
+  float dz = P.z - uScan;                                       // the slice moves from the front of the picture to the back
+  vScan = exp(-pow(dz * uScanW, 2.0));                          // grains at the slice's depth light up: contour lines
+  vWake = dz > 0.0 ? exp(-dz * uScanW * 0.12) : 0.0;            // grains it has just passed dim for a moment
+  vMove = smoothstep(0.08, 0.7, sp);
+  gl_PointSize = uSize * (uCamZ / -mv.z) * (1.0 + vScan * 0.7);
+}`;
+const ptsFrag = `
+uniform vec3 uColor; uniform vec3 uLight; uniform float uAlpha, uLightOn, uWhite, uTrail, uTrailGain;
+varying float vMove; varying float vWake;
+varying float vA; varying float vShade; varying float vScan;
+void main(){
+  vec2 c = gl_PointCoord - 0.5; if (dot(c, c) > 0.25) discard;
+  vec3 col = mix(uColor, uLight * mix(1.2, 0.5, uWhite), clamp(vShade * 1.1, 0.0, 1.0) * uLightOn);
+  float a = uAlpha * vA * mix(1.0, 0.25 + 1.5 * vShade, uLightOn) * (1.0 + vScan * 3.0) * (1.0 - 0.55 * vWake * (1.0 - vScan));
+  if (uTrail > 0.5) { gl_FragColor = vec4(mix(col, vec3(1.0) - col, uWhite), a * vMove * uTrailGain); return; }
+  gl_FragColor = vec4(col, a);
+}`;
+
+const U = {
+  tA: { value: null }, uTime: { value: 0 }, uDt: { value: 1 / 60 }, uChange: { value: 0 }, uHang: { value: 2 }, uMelt: { value: 0 },
+  uSplash: { value: 0.7 }, uDrift: { value: 0.8 }, uDepth: { value: 0.6 }, uMouseOn: { value: 0 }, uKick: { value: 0 },
+  uMouse: { value: new THREE.Vector3(9, 9, 0) }, uMouseVel: { value: new THREE.Vector2() }, uKickPos: { value: new THREE.Vector2(9, 9) },
+  uLineP: { value: new THREE.Vector2() }, uLineN: { value: new THREE.Vector2(1, 0) }
+};
+
+let pictures = [], packs = [], gpu, posVar, velVar, points, rowBuf = new Float32Array(W * 4);
+function makeTex(arr) { const t = new THREE.DataTexture(arr, W, H, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; }
+
+function weighAll() {
+  packs.forEach(p => { p.tA.dispose(); p.tB.dispose(); });
+  const flip = S.white && S.trueWhite;
+  packs = pictures.map(src => { const w = weigh(src, flip); return { A: w.A, tA: makeTex(w.A), tB: makeTex(w.B) }; });
+  S.pic = Math.min(S.pic, packs.length - 1);
+}
+
+function buildSim() {
+  gpu = new GPUComputationRenderer(W, H, renderer);
+  const p0 = gpu.createTexture(), v0 = gpu.createTexture(), P = p0.image.data, A = packs[S.pic].A;
+  for (let i = 0; i < N; i++) {
+    const r = 1.5 + Math.random() * 1.6, th = Math.random() * 6.283;
+    P[i * 4] = A[i * 4] * 0.3 + Math.cos(th) * r; P[i * 4 + 1] = A[i * 4 + 1] * 0.3 + Math.sin(th) * r * 0.6; P[i * 4 + 2] = (Math.random() - 0.5) * 2.4; P[i * 4 + 3] = 0;
+  }
+  posVar = gpu.addVariable('texturePosition', posShader, p0);
+  velVar = gpu.addVariable('textureVelocity', velShader, v0);
+  gpu.setVariableDependencies(posVar, [posVar, velVar]);
+  gpu.setVariableDependencies(velVar, [posVar, velVar]);
+  Object.assign(posVar.material.uniforms, U); Object.assign(velVar.material.uniforms, U);
+  const e = gpu.init(); if (e) throw new Error('shader: ' + e);
+
+  const geo = new THREE.BufferGeometry(), ref = new Float32Array(N * 2);
+  for (let i = 0; i < N; i++) { ref[i * 2] = ((i % W) + 0.5) / W; ref[i * 2 + 1] = (Math.floor(i / W) + 0.5) / H; }
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+  geo.setAttribute('ref', new THREE.BufferAttribute(ref, 2));
+  const mat = new THREE.ShaderMaterial({ vertexShader: ptsVert, fragmentShader: ptsFrag, transparent: true, depthWrite: false, depthTest: false,
+    uniforms: { tPos: { value: null }, tVel: { value: null }, tA: U.tA, tB: { value: null }, uSize: { value: 1 }, uCamZ: { value: 4 }, uScan: { value: 99 },
+      uLightOn: { value: 0 }, uWhite: { value: 0 }, uTrail: { value: 0 }, uTrailGain: { value: 0.6 }, uScanO: { value: new THREE.Vector2() }, uScanW: { value: 60 }, uLightPos: { value: new THREE.Vector3(0, 0, 1) }, uColor: { value: new THREE.Color() }, uLight: { value: new THREE.Color() }, uAlpha: { value: 0.3 } } });
+  points = new THREE.Points(geo, mat); points.frustumCulled = false; scene.add(points);
+}
+
+function setPic(i, travel) {
+  S.pic = i; U.tA.value = packs[i].tA; points.material.uniforms.tB.value = packs[i].tB;
+  if (travel) U.uChange.value = U.uTime.value;
+  pickTrackers(); thumbs(); meta();
+  if (tipEl && !document.contains(tipEl)) hideTip();
+}
+function meta() { $('meta').innerHTML = `${String(S.pic + 1).padStart(2, '0')} / ${String(packs.length).padStart(2, '0')} · ${S.light ? 'LIT' : 'UNLIT'}<br>${N.toLocaleString('en-US')} POINTS<br>BY NAVEEN`; }
+
+function paint() {
+  document.documentElement.classList.toggle('white', S.white);
+  const bg = S.white ? 0xf2f1ed : 0x050506;
+  renderer.setClearColor(bg, 1); blitMat.uniforms.uBg.value.set(((bg >> 16) & 255) / 255, ((bg >> 8) & 255) / 255, (bg & 255) / 255); blitMat.uniforms.uWhite.value = S.white ? 1 : 0; trailReset = true;
+  const m = points.material;
+  m.blending = S.white ? THREE.NormalBlending : THREE.AdditiveBlending;
+  m.uniforms.uColor.value.set(S.white ? '#18181a' : '#f1eee6');
+  m.uniforms.uLight.value.set(S.lightCol); m.uniforms.uWhite.value = S.white ? 1 : 0;
+  baseAlpha = (S.white ? 0.42 : 0.27) * Math.sqrt(524288 / N); m.uniforms.uAlpha.value = baseAlpha;
+  m.uniforms.uSize.value = 1.05 * renderer.getPixelRatio();
+  m.needsUpdate = true;
+  renderer.clear();
+}
+
+/* ---------- the drift line ---------- */
+const lc = $('line'), lx = lc.getContext('2d');
+let lineHover = false, lineGlow = 0;
+function lineSync() {
+  lineGlow = 1;
+  const dx = Math.cos(LINE.a), dy = Math.sin(LINE.a);
+  U.uLineP.value.set(LINE.x, LINE.y);
+  U.uLineN.value.set(-dy * LINE.side, dx * LINE.side);
+  const d = Math.min(devicePixelRatio, 2); lc.width = 52 * d; lc.height = 52 * d; lx.setTransform(d, 0, 0, d, 0, 0);
+  const sc = 52 / 2.8, cx = 26 + LINE.x * sc, cy = 26 - LINE.y * sc, ex = dx * 60, ey = -dy * 60;
+  const nx = -dy * LINE.side, ny = -(dx * LINE.side);
+  lx.clearRect(0, 0, 52, 52);
+  lx.fillStyle = S.white ? 'rgba(0,0,0,.09)' : 'rgba(255,255,255,.12)';
+  lx.beginPath(); lx.moveTo(cx - ex, cy - ey); lx.lineTo(cx + ex, cy + ey); lx.lineTo(cx + ex + nx * 90, cy + ey + ny * 90); lx.lineTo(cx - ex + nx * 90, cy - ey + ny * 90); lx.fill();
+  lx.strokeStyle = S.white ? '#121214' : '#e9e8e4'; lx.lineWidth = 1;
+  lx.beginPath(); lx.moveTo(cx - ex, cy - ey); lx.lineTo(cx + ex, cy + ey); lx.stroke();
+  lx.beginPath(); lx.arc(cx, cy, 3, 0, 7); lx.stroke();
+  lx.fillStyle = lx.strokeStyle; lx.beginPath(); lx.arc(cx + nx * 9, cy + ny * 9, 1.6, 0, 7); lx.fill();
+}
+let lDrag = null;
+function lpos(e) { const r = lc.getBoundingClientRect(); return { x: (e.clientX - r.left - 26) / (52 / 2.8), y: -(e.clientY - r.top - 26) / (52 / 2.8) }; }
+lc.addEventListener('pointerdown', e => {
+  const p = lpos(e), dx = Math.cos(LINE.a), dy = Math.sin(LINE.a), rx = p.x - LINE.x, ry = p.y - LINE.y;
+  const along = rx * dx + ry * dy, across = -rx * dy + ry * dx;
+  if (Math.hypot(rx, ry) < 0.35) lDrag = 'move';
+  else if (Math.abs(across) < 0.22) lDrag = 'turn';
+  else { LINE.side = across * 1 > 0 ? 1 : -1; lDrag = null; lineSync(); return; }
+  lc.setPointerCapture(e.pointerId);
+});
+lc.addEventListener('pointermove', e => {
+  if (!lDrag) return; const p = lpos(e);
+  if (lDrag === 'move') { LINE.x = Math.max(-1.3, Math.min(1.3, p.x)); LINE.y = Math.max(-1.3, Math.min(1.3, p.y)); }
+  else LINE.a = Math.atan2(p.y - LINE.y, p.x - LINE.x);
+  lineSync();
+});
+lc.addEventListener('pointerup', () => { lDrag = null; });
+lc.addEventListener('pointerenter', () => { lineHover = true; }); lc.addEventListener('pointerleave', () => { lineHover = false; });
+lc.addEventListener('focus', () => { lineHover = true; }); lc.addEventListener('blur', () => { lineHover = false; });
+lc.addEventListener('keydown', e => {
+  const k = e.key; let used = true;
+  if (k === 'ArrowLeft') LINE.a += 0.06; else if (k === 'ArrowRight') LINE.a -= 0.06;
+  else if (k === 'ArrowUp' || k === 'ArrowDown') { const s = k === 'ArrowUp' ? 0.05 : -0.05; LINE.x += -Math.sin(LINE.a) * s; LINE.y += Math.cos(LINE.a) * s; }
+  else if (k === 'f' || k === 'F') LINE.side *= -1; else used = false;
+  if (used) { e.preventDefault(); e.stopPropagation(); lineSync(); }
+});
+
+/* ---------- trackers: real grains read back from the GPU ---------- */
+let trackers = [];
+/* scan: a slice of light passes through the picture's depth, front to back, then rests */
+let scanR = 0, scanMax = 3, scanRestart = true, settled = true, scanT = 0, scanZ = 0, scanOn = false; const scanO = new THREE.Vector2(), scanRest = new THREE.Vector2();
+function pickTrackers() { trackers = Array.from({ length: S.nTrack }, () => ({ col: Math.floor(Math.random() * W), p: new THREE.Vector3(), seen: 0 })); }
+
+/* ---------- input ---------- */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit = new THREE.Vector3(), prevHit = new THREE.Vector3();
+let mx = -1, my = -1, hasPrev = false, lastMove = 0;
+function toWorld(cx, cy) { const r = glc.getBoundingClientRect(); ndc.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.ray.intersectPlane(plane, hit); }
+glc.addEventListener('pointermove', e => {
+  mx = e.clientX; my = e.clientY;
+  if (!toWorld(e.clientX, e.clientY)) return;
+  const t = performance.now(), dt = Math.max(8, t - lastMove) / 1000; lastMove = t;
+  if (hasPrev) { const vx = (hit.x - prevHit.x) / dt, vy = (hit.y - prevHit.y) / dt; U.uMouseVel.value.lerp(new THREE.Vector2(vx, vy), 0.35); }
+  prevHit.copy(hit); hasPrev = true; U.uMouse.value.copy(hit); U.uMouseOn.value = 1; scanRest.set(hit.x, hit.y); settled = false;
+});
+glc.addEventListener('pointerleave', () => { U.uMouseOn.value = 0; mx = -1; hasPrev = false; });
+let downAt = 0, downX = 0, downY = 0;
+glc.addEventListener('pointerdown', e => { downAt = performance.now(); downX = e.clientX; downY = e.clientY; });
+glc.addEventListener('pointerup', e => {
+  if (performance.now() - downAt < 260 && Math.hypot(e.clientX - downX, e.clientY - downY) < 6 && toWorld(e.clientX, e.clientY)) { U.uKickPos.value.set(hit.x, hit.y); U.uKick.value = 1; }
+});
+
+function size() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h;
+  const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  camera.position.setLength(Math.max(1.05 / t, 1.45 / (t * camera.aspect)));
+  camera.updateProjectionMatrix();
+  const d = Math.min(devicePixelRatio, 2); hud.width = w * d; hud.height = h * d;
+  const db = renderer.getDrawingBufferSize(new THREE.Vector2()); trailRT.setSize(db.x, db.y); trailReset = true; hx.setTransform(d, 0, 0, d, 0, 0);
+  renderer.clear();
+}
+addEventListener('resize', size);
+
+/* ---------- overlay ---------- */
+const v3 = new THREE.Vector3();
+const f2 = n => (n < 0 ? '−' : '+') + Math.abs(n).toFixed(2);
+function frameBox(w, h) { const narrow = w < 900; return { l: narrow ? 16 : 150, r: w - (narrow ? 16 : 150), t: narrow ? 150 : 74, b: h - (narrow ? 196 : 152) }; }
+function overlay() {
+  const w = innerWidth, h = innerHeight, ink = S.white ? 'rgba(18,18,20,' : 'rgba(233,232,228,';
+  hx.clearRect(0, 0, w, h); hx.font = '500 10px Manrope, sans-serif'; hx.textBaseline = 'middle';
+  if ('letterSpacing' in hx) hx.letterSpacing = '1.5px';
+  const F = frameBox(w, h);
+  if (S.marks) {
+    hx.strokeStyle = ink + '0.26)'; hx.lineWidth = 1; hx.beginPath();
+    for (let x = F.l + 24, i = 0; x <= F.r - 24; x += 9, i++) { const L = i % 5 === 0 ? 10 : 5; hx.moveTo(x, F.t); hx.lineTo(x, F.t + L); hx.moveTo(x, F.b); hx.lineTo(x, F.b - L); }
+    for (let y = F.t + 24, i = 0; y <= F.b - 24; y += 9, i++) { const L = i % 5 === 0 ? 10 : 5; hx.moveTo(F.l, y); hx.lineTo(F.l + L, y); hx.moveTo(F.r, y); hx.lineTo(F.r - L, y); }
+    for (const [cx, cy] of [[F.l, F.t], [F.r, F.t], [F.l, F.b], [F.r, F.b]]) { hx.moveTo(cx - 16, cy); hx.lineTo(cx + 16, cy); hx.moveTo(cx, cy - 16); hx.lineTo(cx, cy + 16); }
+    hx.stroke();
+    hx.fillStyle = ink + '0.4)';
+    hx.fillText(`DRIFT ${Math.round(U.uDrift.value * 100)}`, F.r - 70, F.t - 12);
+    hx.fillText(`${String(S.pic + 1).padStart(2, '0')} / ${String(packs.length).padStart(2, '0')} · NV`, F.l + 10, F.t - 12);
+    hx.fillText(`${N.toLocaleString('en-US')} PTS`, F.l + 10, F.b + 16);
+  }
+  if (S.guide) {
+    lineGlow = Math.max(lineHover || lDrag ? 1 : 0, lineGlow - 0.012);
+    const g = lineGlow, dx = Math.cos(LINE.a), dy = Math.sin(LINE.a), nx = U.uLineN.value.x, ny = U.uLineN.value.y;
+    const P = (wx, wy) => { v3.set(wx, wy, 0).project(camera); return v3.z < 1 ? [(v3.x + 1) / 2 * w, (1 - v3.y) / 2 * h] : null; };
+    const E = 2.6, A = P(LINE.x - dx * E, LINE.y - dy * E), B = P(LINE.x + dx * E, LINE.y + dy * E), C = P(LINE.x, LINE.y);
+    const A2 = P(LINE.x - dx * E + nx * 3, LINE.y - dy * E + ny * 3), B2 = P(LINE.x + dx * E + nx * 3, LINE.y + dy * E + ny * 3);
+    if (A && B && C && A2 && B2) {
+      hx.save(); hx.beginPath(); hx.rect(F.l, F.t, F.r - F.l, F.b - F.t); hx.clip();
+      hx.fillStyle = ink + (0.02 + 0.05 * g).toFixed(3) + ')';
+      hx.beginPath(); hx.moveTo(A[0], A[1]); hx.lineTo(B[0], B[1]); hx.lineTo(B2[0], B2[1]); hx.lineTo(A2[0], A2[1]); hx.closePath(); hx.fill();
+      hx.strokeStyle = ink + (0.22 + 0.6 * g).toFixed(3) + ')'; hx.lineWidth = 1 + g * 0.5; hx.setLineDash([7, 6]);
+      hx.beginPath(); hx.moveTo(A[0], A[1]); hx.lineTo(B[0], B[1]); hx.stroke(); hx.setLineDash([]);
+      hx.beginPath();
+      for (let t = -E; t <= E; t += 0.3) { const p = P(LINE.x + dx * t, LINE.y + dy * t), q = P(LINE.x + dx * t + nx * 0.07, LINE.y + dy * t + ny * 0.07); if (p && q) { hx.moveTo(p[0], p[1]); hx.lineTo(q[0], q[1]); } }
+      hx.stroke();
+      hx.beginPath(); hx.arc(C[0], C[1], 4 + g * 2, 0, 7); hx.stroke();
+      hx.restore();
+      if (g > 0.05) { hx.fillStyle = ink + (0.85 * g).toFixed(3) + ')'; hx.fillText(`DRIFT LINE · ${f2(LINE.x)} ${f2(LINE.y)}`, C[0] + 12, C[1] - 12); }
+    }
+  }
+  if (S.scan) {   // a small depth gauge under the frame: front on the left, back on the right
+    const gx = F.r - 170, gy = F.b + 16, gw = 60, zf = 0.5 * U.uDepth.value + 0.04;
+    hx.strokeStyle = ink + '0.3)'; hx.lineWidth = 1; hx.beginPath();
+    hx.moveTo(gx, gy); hx.lineTo(gx + gw, gy); hx.moveTo(gx, gy - 3); hx.lineTo(gx, gy + 3); hx.moveTo(gx + gw, gy - 3); hx.lineTo(gx + gw, gy + 3); hx.stroke();
+    if (scanOn) { const px = gx + gw * (zf - scanZ) / (2 * zf); hx.strokeStyle = ink + '0.9)'; hx.beginPath(); hx.moveTo(px, gy - 5); hx.lineTo(px, gy + 5); hx.stroke(); }
+    hx.fillStyle = ink + (scanOn ? '0.85)' : '0.4)');
+    hx.fillText(scanOn ? `SCAN Z ${f2(scanZ)}` : 'SCAN', gx + gw + 10, gy);
+  }
+  if (!S.track && !S.links) return;
+  const scr = trackers.map(t => { v3.copy(t.p).project(camera); return { x: (v3.x + 1) / 2 * w, y: (1 - v3.y) / 2 * h, t, on: v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1 }; });
+  if (S.links) {
+    hx.strokeStyle = ink + '0.5)'; hx.lineWidth = 1.5; hx.beginPath();
+    scr.forEach((a, i) => {
+      if (!a.on) return;
+      const near = scr.map((b, j) => ({ j, d: b.on && j !== i ? Math.hypot(a.x - b.x, a.y - b.y) : 1e9 })).sort((p, q) => p.d - q.d).slice(0, 2);
+      near.forEach(n => { if (n.j > i && n.d < 1e8) { hx.moveTo(a.x, a.y); hx.lineTo(scr[n.j].x, scr[n.j].y); } });
+    });
+    hx.stroke();
+  }
+  if (S.track) {
+    scr.forEach((s, i) => {
+      if (!s.on) return;
+      const b = 9; hx.strokeStyle = ink + '0.9)'; hx.lineWidth = 1.1; hx.beginPath();
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { hx.moveTo(s.x + sx * b, s.y + sy * (b - 4)); hx.lineTo(s.x + sx * b, s.y + sy * b); hx.lineTo(s.x + sx * (b - 4), s.y + sy * b); }
+      hx.moveTo(s.x - 2.5, s.y); hx.lineTo(s.x + 2.5, s.y); hx.moveTo(s.x, s.y - 2.5); hx.lineTo(s.x, s.y + 2.5); hx.stroke();
+      const A = packs[S.pic].A, c = s.t.col * 4, p = s.t.p;
+      const away = Math.hypot(p.x - A[c], p.y - A[c + 1]) > 0.06;
+      hx.fillStyle = ink + (away ? '0.6)' : '0.92)');
+      hx.fillText(`${String(i + 1).padStart(2, '0')}  ${away ? 'SEEK' : `${f2(p.x)} ${f2(p.y)} ${f2(p.z)}`}`, s.x + b + 6, s.y);
+    });
+  }
+}
+
+/* ---------- loop ---------- */
+const clock = new THREE.Clock(); let frame = 0, lightAng = 0;
+function loop() {
+  requestAnimationFrame(loop);
+  try { step(); } catch (e) {
+    if (frame < 30) { console.warn('frame failed, trying fewer points', e); smaller(e); }
+    else { fail(e.message || e); throw e; }
+  }
+}
+function step() {
+  const real = Math.min(clock.getDelta(), 1 / 30), dt = real * S.speed;   // SPEED scales the sand's clock, not the cursor's
+  U.uDt.value = dt; U.uTime.value += dt;
+  U.uKick.value *= Math.exp(-dt * 7); U.uMouseVel.value.multiplyScalar(Math.exp(-real * 6));
+  controls.update();
+  gpu.compute();
+  const m = points.material.uniforms;
+  m.tPos.value = gpu.getCurrentRenderTarget(posVar).texture;
+  m.tVel.value = gpu.getCurrentRenderTarget(velVar).texture;
+  m.uCamZ.value = camera.position.length();
+  if (S.scan) {
+    const zf = 0.5 * U.uDepth.value + 0.04, PASS = 1.1, REST = 2.4;    // a quick pass through the depth, then a pause
+    if (scanRestart) { scanT = 0; scanRestart = false; }
+    scanT = (scanT + dt) % (PASS + REST);
+    const k = scanT / PASS; scanOn = k < 1;
+    scanZ = zf - 2 * zf * k;                                          // front of the picture to the back
+    m.uScan.value = scanOn ? scanZ : 99;
+    m.uScanW.value = 1 / Math.max(0.005, 0.016 * U.uDepth.value / 0.6);  // thin contours, scaled with the depth
+  } else { m.uScan.value = 99; scanOn = false; }
+  m.uLightOn.value += ((S.light ? 1 : 0) - m.uLightOn.value) * 0.08;
+  lightAng += dt * 0.4;
+  if (U.uMouseOn.value > 0.5) m.uLightPos.value.set(U.uMouse.value.x, U.uMouse.value.y, 0.9);
+  else m.uLightPos.value.set(Math.cos(lightAng) * 1.4, Math.sin(lightAng * 0.7) * 0.9, 0.9);
+  if (frame % 3 === 0) {
+    try { renderer.readRenderTargetPixels(gpu.getCurrentRenderTarget(posVar), 0, 0, W, 1, rowBuf); trackers.forEach(t => t.p.set(rowBuf[t.col * 4], rowBuf[t.col * 4 + 1], rowBuf[t.col * 4 + 2])); } catch (e) {}
+  }
+  if (S.trails) {
+    const fEff = 1 - Math.pow(1 - S.fade, real * 60);              // same trail length at 60 Hz or 120 Hz
+    m.uAlpha.value = baseAlpha;
+    fadeMat.uniforms.uFade.value = trailReset ? 1 : fEff; trailReset = false;
+    renderer.setRenderTarget(trailRT); renderer.render(fadeScene, fadeCam);           // old streaks fade towards black
+    const pm = points.material, blend = pm.blending;
+    pm.blending = THREE.AdditiveBlending; m.uTrail.value = 1;                           // only moving grains add to the streaks
+    renderer.render(scene, camera);
+    pm.blending = blend; m.uTrail.value = 0;
+    renderer.setRenderTarget(null); renderer.render(blitScene, fadeCam);                // paper plus streaks
+    renderer.render(scene, camera);                                                     // the sharp picture, at normal contrast, on top
+  } else {
+    m.uAlpha.value = baseAlpha; trailReset = true;
+    renderer.clear(); renderer.render(scene, camera);
+  }
+  overlay(); frame++;
+}
+
+/* ---------- pictures rail ---------- */
+function thumbs() {
+  const nav = $('pics'); nav.innerHTML = '';
+  pictures.forEach((src, i) => {
+    const b = document.createElement('button'); b.className = 'pic'; b.type = 'button'; b.setAttribute('aria-pressed', String(i === S.pic)); b.setAttribute('aria-label', `Picture ${i + 1}`); b.dataset.tip = `Picture ${i + 1}|${i === S.pic ? 'This is the picture showing now.' : 'Gathers the sand into this picture.'}`;
+    const c = document.createElement('canvas'); c.width = c.height = 84; const x = c.getContext('2d');
+    x.fillStyle = '#000'; x.fillRect(0, 0, 84, 84); const s = Math.max(84 / src.width, 84 / src.height) * 0.9;
+    x.filter = 'grayscale(1)'; x.drawImage(src, (84 - src.width * s) / 2, (84 - src.height * s) / 2, src.width * s, src.height * s);
+    const n = document.createElement('i'); n.textContent = String(i + 1);
+    b.append(c, n); b.addEventListener('click', () => { if (i !== S.pic) setPic(i, true); }); nav.appendChild(b);
+  });
+  { const a = document.createElement('button'); a.className = 'add'; a.type = 'button'; a.textContent = '+'; a.setAttribute('aria-label', 'Add pictures'); a.dataset.tip = 'Add pictures|Choose up to four of your own images to replace these. You can also drop them anywhere on the page.'; a.addEventListener('click', () => $('pick').click()); nav.appendChild(a); }
+}
+
+async function loadFiles(files) {
+  const list = [...files].filter(f => /^image\//.test(f.type)).slice(0, 4); if (!list.length) return;
+  $('meta').innerHTML = `WEIGHING YOUR PICTURES<br>${N.toLocaleString('en-US')} POINTS<br>BY NAVEEN`;
+  const imgs = []; for (const f of list) { try { imgs.push(await createImageBitmap(f)); } catch (e) {} }
+  if (!imgs.length) { meta(); return; }
+  await new Promise(r => setTimeout(r, 30));
+  pictures = imgs; weighAll(); setPic(0, true);
+}
+
+/* ---------- controls ---------- */
+function next() { setPic((S.pic + 1) % packs.length, true); }
+$('next').addEventListener('click', next);
+$('addb').addEventListener('click', () => $('pick').click());
+$('pick').addEventListener('change', e => { loadFiles(e.target.files); e.target.value = ''; });
+function toggleLight() { S.light = !S.light; $('light').setAttribute('aria-pressed', String(S.light)); meta(); }
+$('light').addEventListener('click', toggleLight);
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { hideTip(); if (document.documentElement.classList.contains('clean')) setClean(false); return; }
+  if (e.target instanceof HTMLInputElement || e.target === lc) return;
+  if (e.code === 'Space') { e.preventDefault(); next(); }
+  else if (e.key === 's' || e.key === 'S') toggleLight();
+  else if (e.key === 'h' || e.key === 'H') setClean(!document.documentElement.classList.contains('clean'));
+});
+function owDim() { $('owRow').classList.toggle('dim', !S.white); }
+function setPaper(white) { S.white = white; if (S.trueWhite) { weighAll(); setPic(S.pic, false); } paint(); lineSync(); owDim(); }
+$('paper').addEventListener('click', () => setPaper(!S.white));
+/* full screen is often blocked inside an embedded preview; then hide the controls instead of doing nothing */
+$('full').addEventListener('click', async () => {
+  const de = document.documentElement;
+  if (document.fullscreenElement || document.webkitFullscreenElement) { try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {} return; }
+  let ok = false; const req = de.requestFullscreen || de.webkitRequestFullscreen;
+  if (req && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) { try { await req.call(de); ok = true; } catch (e) {} }
+  if (!ok) { setClean(true); note('THIS PREVIEW BLOCKS FULL SCREEN, SO THE CONTROLS ARE HIDDEN INSTEAD · PRESS H OR ESC TO BRING THEM BACK'); }
+});
+$('cbtn').addEventListener('click', () => { const c = $('credits'); c.style.display = c.style.display === 'block' ? 'none' : 'block'; });
+const speedOf = v => 0.1 * Math.pow(15, v), fadeOf = v => 0.3 * Math.pow(0.02, v);
+const sl = { sDrift: v => U.uDrift.value = v, sSplash: v => U.uSplash.value = v, sGather: v => U.uHang.value = 0.15 + Math.pow(1 - v, 1.6) * 5.5, sDepth: v => U.uDepth.value = v * 0.75,
+  sSpeed: v => S.speed = speedOf(v), sTrail: v => S.fade = fadeOf(v) };
+function setDraw(k, v) { S[k] = v; if (k === 'scan' && v) scanRestart = true; const b = document.querySelector(`[data-d="${k}"]`); if (b) b.setAttribute('aria-pressed', String(v)); renderer.clear(); }
+for (const id in sl) { const el = $(id); sl[id](el.value / 100); el.addEventListener('input', () => {
+  sl[id](el.value / 100);
+  if (id === 'sTrail' && !S.trails) setDraw('trails', true);
+  if (tipEl && tipEl.contains(el)) { tip.innerHTML = tipHTML(tipEl); placeTip(); }
+}); }
+document.querySelectorAll('[data-d]').forEach(b => b.addEventListener('click', () => setDraw(b.dataset.d, !S[b.dataset.d])));
+document.querySelectorAll('[data-t]').forEach(b => b.addEventListener('click', () => { S.nTrack = +b.dataset.t; document.querySelectorAll('[data-t]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); pickTrackers(); }));
+document.querySelectorAll('[data-tr]').forEach(b => b.addEventListener('click', () => { U.uMelt.value = +b.dataset.tr; U.uChange.value = U.uTime.value; document.querySelectorAll('[data-tr]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); }));
+document.querySelectorAll('[data-ow]').forEach(b => b.addEventListener('click', () => {
+  const t = b.dataset.ow === 'true'; document.querySelectorAll('[data-ow]').forEach(o => o.setAttribute('aria-pressed', String(o === b)));
+  const changed = t !== S.trueWhite; S.trueWhite = t;
+  if (!S.white) { setPaper(true); note('SWITCHED TO WHITE PAPER · THIS SETTING ONLY SHOWS ON WHITE'); }
+  else if (changed) { weighAll(); setPic(S.pic, false); }
+}));
+const lightsRow = $('lights');
+function swatches() {
+  lightsRow.querySelectorAll('.sw').forEach(s => s.setAttribute('aria-pressed', String(s.dataset.c === S.lightCol)));
+  if (points) points.material.uniforms.uLight.value.set(S.lightCol);
+}
+LIGHTS.forEach(([name, c]) => {
+  const b = document.createElement('button'); b.className = 'sw'; b.type = 'button'; b.dataset.c = c; b.style.background = c; b.setAttribute('aria-label', name); b.dataset.tip = `Light colour: ${name}|Makes the light ${name.toLowerCase()} and switches it on.`;
+  b.addEventListener('click', () => { S.lightCol = c; swatches(); if (!S.light) toggleLight(); }); lightsRow.appendChild(b);
+});
+const cu = document.createElement('label'); cu.className = 'cust'; cu.dataset.tip = 'Any colour|Pick any colour you like for the light. This also switches the light on.';
+const ci = document.createElement('input'); ci.type = 'color'; ci.value = '#ffe9c4'; ci.setAttribute('aria-label', 'Any colour for the light');
+ci.addEventListener('input', () => { S.lightCol = ci.value; swatches(); if (!S.light) toggleLight(); }); cu.appendChild(ci); lightsRow.appendChild(cu);
+
+addEventListener('dragover', e => { e.preventDefault(); $('drop').style.display = 'grid'; });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').style.display = 'none'; });
+addEventListener('drop', e => { e.preventDefault(); $('drop').style.display = 'none'; if (e.dataTransfer && e.dataTransfer.files) loadFiles(e.dataTransfer.files); });
+
+/* ---------- hover help: what each control does ---------- */
+const tip = $('tip'); let tipEl = null, tipTimer = 0, tipHideTimer = 0;
+const FMT = {
+  pct: v => `${Math.round(v * 100)} / 100`,
+  speed: v => `${speedOf(v).toFixed(2)}× normal speed`,
+  trail: v => `fades in about ${(3 / -Math.log(1 - fadeOf(v)) / 60).toFixed(1)} s`
+};
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+function tipHTML(el) {
+  const [t, body] = el.dataset.tip.split('|');
+  let h = `<b>${esc(t)}</b>${esc(body || '')}`;
+  const inp = el.querySelector && el.querySelector('input[type=range]');
+  if (inp) h += `<em>Now: ${(FMT[el.dataset.f] || FMT.pct)(inp.value / 100)}</em>`;
+  if (el.dataset.key) h += `<em>Key: ${esc(el.dataset.key)}</em>`;
+  return h;
+}
+function placeTip() {
+  if (!tipEl) return;
+  const r = tipEl.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight, gap = 12;
+  let x, y;
+  if (tipEl.closest('.pics') && innerWidth > 900) { x = r.right + gap; y = r.top + r.height / 2 - th / 2; }
+  else if (tipEl.closest('.tr') || tipEl.id === 'show') { x = r.left - tw - gap; y = r.top + r.height / 2 - th / 2; }
+  else if (r.top > th + gap + 8) { x = r.left + r.width / 2 - tw / 2; y = r.top - th - gap; }
+  else { x = r.left + r.width / 2 - tw / 2; y = r.bottom + gap; }
+  tip.style.left = Math.max(8, Math.min(innerWidth - tw - 8, x)) + 'px';
+  tip.style.top = Math.max(8, Math.min(innerHeight - th - 8, y)) + 'px';
+}
+function showTip(el) { tipEl = el; tip.innerHTML = tipHTML(el); tip.classList.add('on'); placeTip(); }
+function hideTip() { clearTimeout(tipTimer); tipEl = null; tip.classList.remove('on'); }
+document.addEventListener('pointerover', e => {
+  const el = e.target.closest && e.target.closest('[data-tip]');
+  clearTimeout(tipTimer); clearTimeout(tipHideTimer);
+  if (!el) { hideTip(); return; }
+  if (el === tipEl) return;
+  if (tip.classList.contains('on')) showTip(el); else tipTimer = setTimeout(() => showTip(el), 200);
+  if (e.pointerType === 'touch') tipHideTimer = setTimeout(hideTip, 3400);
+});
+document.documentElement.addEventListener('pointerleave', hideTip);
+glc.addEventListener('pointerdown', hideTip);
+document.addEventListener('focusin', e => { const el = e.target.closest && e.target.closest('[data-tip]'); if (el && e.target.matches(':focus-visible')) showTip(el); });
+document.addEventListener('focusout', () => { if (tipEl && !tipEl.matches(':hover')) hideTip(); });
+addEventListener('resize', placeTip);
+
+/* ---------- hiding the controls (H), also the fallback for blocked full screen ---------- */
+let noteTimer = 0;
+function note(t) { const n = $('note'); n.textContent = t; n.classList.add('on'); clearTimeout(noteTimer); noteTimer = setTimeout(() => n.classList.remove('on'), 3800); }
+function setClean(on) { document.documentElement.classList.toggle('clean', on); hideTip(); if (on) note('CONTROLS HIDDEN · PRESS H OR ESC, OR CLICK SHOW CONTROLS, TO BRING THEM BACK'); }
+$('show').addEventListener('click', () => setClean(false));
+
+/* ---------- start ---------- */
+size(); lineSync();
+const fontReady = document.fonts ? document.fonts.load('800 300px Manrope').catch(() => {}) : Promise.resolve();
+function teardown() {
+  if (points) { scene.remove(points); points.geometry.dispose(); points.material.dispose(); points = null; }
+  if (gpu) { try { gpu.dispose(); } catch (e) {} gpu = null; }
+}
+function boot() {
+  pictures = pictures.length ? pictures : [0, 1, 2, 3].map(sample);
+  weighAll(); buildSim(); paint(); swatches(); owDim(); setPic(0, true);
+}
+function smaller(err) {
+  if (H <= 128) { fail(err && err.message ? err.message : err); return false; }
+  teardown(); H = H / 2; N = W * H; frame = 0;
+  try { boot(); return true; } catch (e) { return smaller(e); }
+}
+let started = false;
+const go = () => { if (started) return; started = true;
+  setTimeout(() => {
+    try { boot(); } catch (e) { console.warn('falling back to fewer points', e); if (!smaller(e)) return; }
+    loop();
+  }, 20);
+};
+fontReady.finally(go); setTimeout(go, 1500);
+</script>
+</body>
+</html>
