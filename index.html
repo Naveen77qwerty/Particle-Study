@@ -26,18 +26,18 @@ button.tg[aria-pressed=true]{box-shadow:inset 0 -1px 0 var(--ink)}
 button:focus-visible,input:focus-visible,#line:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
 .tl{position:fixed;left:28px;top:22px;pointer-events:none}
 .tl b{display:block;font-size:15px;font-weight:500;letter-spacing:.42em}
-.tl b small{font-size:10px;letter-spacing:.24em;color:var(--mute);margin-left:12px}
 .tl span{display:block;color:var(--mute);margin-top:6px;line-height:1.75}
 .hint{position:fixed;top:14px;left:50%;transform:translateX(-50%);color:var(--mute);text-align:center;line-height:2;pointer-events:none;width:min(680px,60vw)}
 .tr{position:fixed;right:24px;top:20px;display:flex;flex-direction:column;align-items:center;gap:10px}
 .ic{width:30px;height:30px;display:grid;place-items:center;color:var(--ink)}
 .ic svg{width:22px;height:22px}
-.pics{position:fixed;left:28px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px}
-.pic{display:flex;align-items:center;gap:12px;padding:0;min-height:0}
+.pics{position:fixed;left:28px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 180px);overflow-y:auto;scrollbar-width:none}
+.pics::-webkit-scrollbar{display:none}
+.pic{display:flex;align-items:center;gap:12px;padding:0;min-height:0;flex:none}
 .pic canvas{width:42px;height:42px;display:block;border:1px solid transparent}
 .pic[aria-pressed=true] canvas{border-color:var(--ink)}
 .pic i{font-style:normal;font-size:10px}
-.add{width:42px;height:42px;border:1px solid var(--line);display:grid;place-items:center;font-size:16px;color:var(--mute);min-height:0;padding:0}
+.add{width:42px;height:42px;flex:none;border:1px solid var(--line);display:grid;place-items:center;font-size:16px;color:var(--mute);min-height:0;padding:0}
 .bar{position:fixed;left:0;right:0;bottom:0;padding:10px 28px 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px 34px;align-items:end;pointer-events:none}
 .bar>*{pointer-events:auto}
 .col{display:flex;flex-direction:column;gap:2px}
@@ -81,7 +81,7 @@ button:focus-visible,input:focus-visible,#line:focus-visible{outline:1px solid v
 <canvas id="gl" aria-label="The cloud: every point has a place in each picture. Move or click to kick the sand, drag to turn it, scroll to zoom."></canvas>
 <canvas id="hud" aria-hidden="true"></canvas>
 
-<div class="tl"><b>PARTICLE STUDY <small>V3</small></b><span id="meta">WEIGHING THE SAND<br>524,288 POINTS<br>BY NAVEEN</span></div>
+<div class="tl"><b>PARTICLE STUDY</b><span id="meta">WEIGHING THE SAND<br>524,288 POINTS</span></div>
 <div class="hint">MOVE TO STIR · CLICK TO KICK · DRAG TO TURN · SCROLL TO ZOOM<br>HOVER ANY CONTROL TO SEE WHAT IT DOES · H HIDES THE CONTROLS</div>
 <div class="tr">
   <button class="ic" id="paper" type="button" aria-label="Switch between black and white paper" data-tip="Paper|Switches between black paper (the sand glows) and white paper (the sand is drawn dark, like pencil)."><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor"/><path d="M12 1.5a10.5 10.5 0 0 1 0 21z" fill="currentColor"/></svg></button>
@@ -96,7 +96,7 @@ button:focus-visible,input:focus-visible,#line:focus-visible{outline:1px solid v
   <div class="col">
     <button id="next" type="button" data-tip="Next picture|Throws the sand into the air and gathers it into the next picture. How it travels is set by SWARM / MELT, how long it hangs by GATHER." data-key="Space">▶&nbsp;&nbsp;NEXT<span class="k">SPACE</span></button>
     <button id="light" type="button" aria-pressed="false" data-tip="Light|Shines a coloured light across the sand so its bumps and ridges catch the colour. It follows your cursor, and drifts around on its own when the cursor is away. Pick the colour on the far right." data-key="S">●&nbsp;&nbsp;LIGHT<span class="k">S</span></button>
-    <button id="addb" type="button" data-tip="Add pictures|Choose up to four images (PNG, JPG or WebP) to replace the stand-in pictures. You can also drop files anywhere on the page. Nothing is uploaded: it all happens in your browser.">ADD PICTURES</button>
+    <button id="addb" type="button" data-tip="Add pictures|Choose any number of images (PNG, JPG or WebP). The first ones replace the stand-in pictures; after that they are added to the rail. You can also drop files anywhere on the page. Nothing is uploaded: it all happens in your browser.">ADD PICTURES</button>
     <input id="pick" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
   </div>
   <div class="col mid">
@@ -132,7 +132,7 @@ button:focus-visible,input:focus-visible,#line:focus-visible{outline:1px solid v
     <div class="row" id="lights"><span class="lab">LIGHT</span></div>
   </div>
 </div>
-<div id="drop">DROP UP TO FOUR PICTURES</div>
+<div id="drop">DROP YOUR PICTURES</div>
 <div id="tip" role="tooltip"></div>
 <div id="note" aria-live="polite"></div>
 <button id="show" type="button" data-tip="Show controls|Brings all the controls back." data-key="H or Esc">SHOW CONTROLS</button>
@@ -169,7 +169,7 @@ renderer.debug.onShaderError = (gl, program, vs, fs) => {
   fail('A shader would not compile on this graphics card: ' + log.trim());
 };
 renderer.autoClear = false;
-$('meta').innerHTML = `WEIGHING THE SAND<br>${N.toLocaleString('en-US')} POINTS<br>BY NAVEEN`;
+$('meta').innerHTML = `WEIGHING THE SAND<br>${N.toLocaleString('en-US')} POINTS`;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 60);
@@ -194,12 +194,7 @@ let trailReset = true, baseAlpha = 0.27;
 function sample(k) {
   const c = document.createElement('canvas'); c.width = 960; c.height = 600;
   const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, 960, 600);
-  if (k === 0) {
-    const g = x.createLinearGradient(0, 150, 0, 450); g.addColorStop(0, '#fff'); g.addColorStop(1, '#9a9a9a');
-    x.fillStyle = g; x.font = '800 300px Manrope, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('NV', 330, 312);
-    const r = x.createRadialGradient(660, 250, 10, 700, 300, 150); r.addColorStop(0, '#fff'); r.addColorStop(1, '#5a5a5a');
-    x.fillStyle = r; x.beginPath(); x.arc(710, 300, 140, 0, 7); x.fill();
-  } else if (k === 1) {
+  if (k === 1) {
     const g = x.createRadialGradient(390, 230, 10, 480, 300, 250);
     g.addColorStop(0, '#fff'); g.addColorStop(0.45, '#c4c4c4'); g.addColorStop(0.9, '#262626'); g.addColorStop(1, '#0b0b0b');
     x.fillStyle = g; x.beginPath(); x.arc(480, 300, 250, 0, 7); x.fill();
@@ -371,7 +366,7 @@ const U = {
   uLineP: { value: new THREE.Vector2() }, uLineN: { value: new THREE.Vector2(1, 0) }
 };
 
-let pictures = [], packs = [], gpu, posVar, velVar, points, rowBuf = new Float32Array(W * 4);
+let pictures = [], ownPics = false, packs = [], gpu, posVar, velVar, points, rowBuf = new Float32Array(W * 4);
 function makeTex(arr) { const t = new THREE.DataTexture(arr, W, H, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; }
 
 function weighAll() {
@@ -411,7 +406,7 @@ function setPic(i, travel) {
   pickTrackers(); thumbs(); meta();
   if (tipEl && !document.contains(tipEl)) hideTip();
 }
-function meta() { $('meta').innerHTML = `${String(S.pic + 1).padStart(2, '0')} / ${String(packs.length).padStart(2, '0')} · ${S.light ? 'LIT' : 'UNLIT'}<br>${N.toLocaleString('en-US')} POINTS<br>BY NAVEEN`; }
+function meta() { $('meta').innerHTML = `${String(S.pic + 1).padStart(2, '0')} / ${String(packs.length).padStart(2, '0')} · ${S.light ? 'LIT' : 'UNLIT'}<br>${N.toLocaleString('en-US')} POINTS`; }
 
 function paint() {
   document.documentElement.classList.toggle('white', S.white);
@@ -526,7 +521,7 @@ function overlay() {
     hx.stroke();
     hx.fillStyle = ink + '0.4)';
     hx.fillText(`DRIFT ${Math.round(U.uDrift.value * 100)}`, F.r - 70, F.t - 12);
-    hx.fillText(`${String(S.pic + 1).padStart(2, '0')} / ${String(packs.length).padStart(2, '0')} · NV`, F.l + 10, F.t - 12);
+    hx.fillText(`${String(S.pic + 1).padStart(2, '0')} / ${String(packs.length).padStart(2, '0')}`, F.l + 10, F.t - 12);
     hx.fillText(`${N.toLocaleString('en-US')} PTS`, F.l + 10, F.b + 16);
   }
   if (S.guide) {
@@ -646,16 +641,18 @@ function thumbs() {
     const n = document.createElement('i'); n.textContent = String(i + 1);
     b.append(c, n); b.addEventListener('click', () => { if (i !== S.pic) setPic(i, true); }); nav.appendChild(b);
   });
-  { const a = document.createElement('button'); a.className = 'add'; a.type = 'button'; a.textContent = '+'; a.setAttribute('aria-label', 'Add pictures'); a.dataset.tip = 'Add pictures|Choose up to four of your own images to replace these. You can also drop them anywhere on the page.'; a.addEventListener('click', () => $('pick').click()); nav.appendChild(a); }
+  { const a = document.createElement('button'); a.className = 'add'; a.type = 'button'; a.textContent = '+'; a.setAttribute('aria-label', 'Add pictures'); a.dataset.tip = 'Add pictures|Choose any number of your own images. The first ones replace these; after that they are added to the rail. You can also drop them anywhere on the page.'; a.addEventListener('click', () => $('pick').click()); nav.appendChild(a); }
 }
 
 async function loadFiles(files) {
-  const list = [...files].filter(f => /^image\//.test(f.type)).slice(0, 4); if (!list.length) return;
-  $('meta').innerHTML = `WEIGHING YOUR PICTURES<br>${N.toLocaleString('en-US')} POINTS<br>BY NAVEEN`;
+  const list = [...files].filter(f => /^image\//.test(f.type)); if (!list.length) return;
+  $('meta').innerHTML = `WEIGHING YOUR PICTURES<br>${N.toLocaleString('en-US')} POINTS`;
   const imgs = []; for (const f of list) { try { imgs.push(await createImageBitmap(f)); } catch (e) {} }
   if (!imgs.length) { meta(); return; }
   await new Promise(r => setTimeout(r, 30));
-  pictures = imgs; weighAll(); setPic(0, true);
+  const first = ownPics ? pictures.length : 0;
+  pictures = ownPics ? pictures.concat(imgs) : imgs; ownPics = true;
+  weighAll(); setPic(first, true);
 }
 
 /* ---------- controls ---------- */
@@ -776,7 +773,7 @@ function teardown() {
   if (gpu) { try { gpu.dispose(); } catch (e) {} gpu = null; }
 }
 function boot() {
-  pictures = pictures.length ? pictures : [0, 1, 2, 3].map(sample);
+  pictures = pictures.length ? pictures : [1, 2, 3].map(sample);
   weighAll(); buildSim(); paint(); swatches(); owDim(); setPic(0, true);
 }
 function smaller(err) {
