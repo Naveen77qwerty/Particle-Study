@@ -91,34 +91,34 @@ A dark-ink-on-light-paper scan is detected and inverted automatically.
 
 ## Controls
 
-| Key | |
-|---|---|
-| `Space` | next picture |
-| `S` | light on / off |
+| Key             |                          |
+| --------------- | ------------------------ |
+| `Space`       | next picture             |
+| `S`           | light on / off           |
 | `H` / `Esc` | hide / show the controls |
-| drag | turn the cloud |
-| scroll | zoom |
-| move / click | kick the sand |
+| drag            | turn the cloud           |
+| scroll          | zoom                     |
+| move / click    | kick the sand            |
 
-| Slider | |
-|---|---|
-| `DRIFT` | how hard the shaded side blows away (left = not at all) |
+| Slider     |                                                          |
+| ---------- | -------------------------------------------------------- |
+| `DRIFT`  | how hard the shaded side blows away (left = not at all)  |
 | `SPLASH` | cursor force — right is a sharp snap, left a slow bloom |
-| `GATHER` | how long grains hang in the air before reforming |
-| `DEPTH` | how far bright areas stand out toward you |
-| `SPEED` | global time scale |
-| `TRAIL` | how long the streaks take to fade |
+| `GATHER` | how long grains hang in the air before reforming         |
+| `DEPTH`  | how far bright areas stand out toward you                |
+| `SPEED`  | global time scale                                        |
+| `TRAIL`  | how long the streaks take to fade                        |
 
-| Toggle | |
-|---|---|
-| `TRACK` / `LINKS` | tracked grains with live coordinates, and lines between them |
-| `SPARSE` / `DENSE` | track 11 or 40 grains (click again to re-pick) |
-| `SCAN` | sweeping depth slice |
-| `TRAILS` | moving grains leave fading streaks |
-| `MARKS` | frame ruler, corner crosses, readouts |
-| `LINE` | draw the drift line onto the cloud |
-| `SWARM` / `MELT` | how grains travel between pictures |
-| `LIGHT` | coloured light that follows the cursor and drifts on its own |
+| Toggle                 |                                                              |
+| ---------------------- | ------------------------------------------------------------ |
+| `TRACK` / `LINKS`  | tracked grains with live coordinates, and lines between them |
+| `SPARSE` / `DENSE` | track 11 or 40 grains (click again to re-pick)               |
+| `SCAN`               | sweeping depth slice                                         |
+| `TRAILS`             | moving grains leave fading streaks                           |
+| `MARKS`              | frame ruler, corner crosses, readouts                        |
+| `LINE`               | draw the drift line onto the cloud                           |
+| `SWARM` / `MELT`   | how grains travel between pictures                           |
+| `LIGHT`              | coloured light that follows the cursor and drifts on its own |
 
 Every control has a hover tooltip in the page with a longer explanation.
 
@@ -144,7 +144,7 @@ the frame rate up; on desktop it's 1024 × 512 = 524,288.
 
 ## Credits
 
-Built on [three.js](https://threejs.org) (MIT — see `vendor/three/LICENSE`).
+Built on [three.js](https://threejs.org)
 
 The look and behaviour are a study of **Gather Lite** by DAO
 ([gather.be-of-dao.com](https://gather.be-of-dao.com)); all of the code here is written from
