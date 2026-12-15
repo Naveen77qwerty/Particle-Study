@@ -189,6 +189,18 @@ const blitMat = new THREE.ShaderMaterial({ vertexShader: quadV, fragmentShader: 
   uniforms: { tMap: { value: trailRT.texture }, uBg: { value: new THREE.Vector3(5 / 255, 5 / 255, 6 / 255) }, uWhite: { value: 0 } }, depthTest: false, depthWrite: false });
 for (const [sc, mt] of [[fadeScene, fadeMat], [blitScene, blitMat]]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mt); q.frustumCulled = false; sc.add(q); }
 let trailReset = true, baseAlpha = 0.27;
+/* Adaptive detail. When frames run long the cloud sheds grains and draws the rest larger, so it keeps
+   its weight. Measured on the reference: 524,288 points at size 1.300, then 262,144 at 1.609, then
+   131,072 at 2.276. It only ever stepped down, so neither does this. */
+const LOD_KEEP = [1, 0.5, 0.25], LOD_SIZE = [1, 1.238, 1.751];
+let lod = 0, slowFrames = 0;
+const AUTO_MS = 6500;                          // the reference turns the page by itself about every 6.5 s
+let autoT = 0, lastPic = 0;
+/* and its view sways in azimuth. Recovered from the reference's view-projection matrix:
+   uVP[8]/uVP[0] = tan(theta) gives theta = +/-0.1598 rad (9.15 deg); uVP[0] = S*cos(theta) folds
+   the period in half, so the 13.66 s seen there is a 27.3 s sway. */
+const SWAY_W = 2 * Math.PI / 27.3, SWAY_A = 0.1598, SWAY_AXIS = new THREE.Vector3(0, 1, 0);
+let swayPrev = 0;
 
 /* ---------- stand-in pictures, until real ones are dropped in ---------- */
 function sample(k) {
@@ -327,21 +339,24 @@ void main(){
 }`;
 const ptsVert = `
 uniform sampler2D tPos; uniform sampler2D tVel; uniform sampler2D tA; uniform sampler2D tB;
-uniform float uSize, uCamZ, uScan, uLightOn; uniform vec3 uLightPos; uniform vec2 uScanO; uniform float uScanW;
+uniform float uSize, uCamZ, uScan, uLightOn, uBreath; uniform vec3 uLightPos; uniform vec2 uScanO; uniform float uScanW;
 varying float vMove; varying float vWake;
 attribute vec2 ref;
 varying float vA; varying float vShade; varying float vScan;
 void main(){
   vec4 P = texture2D(tPos, ref); vec4 A = texture2D(tA, ref); vec4 B = texture2D(tB, ref);
   float sp = length(texture2D(tVel, ref).xyz);
-  vec4 mv = modelViewMatrix * vec4(P.xyz, 1.0);
+  vec3 bp = P.xyz;                                              // breathing: the whole picture, shallow and slow
+  bp.xy *= 1.0 + 0.011 * uBreath;
+  bp.z = bp.z * (1.0 + 0.1 * uBreath) + 0.014 * uBreath;
+  vec4 mv = modelViewMatrix * vec4(bp, 1.0);
   gl_Position = projectionMatrix * mv;
   float fade = 1.0 - smoothstep(0.5, 1.0, P.w);
   vA = (0.2 + 0.8 * A.w) * fade * (1.0 + min(sp * 0.2, 0.7)) * (0.85 + 0.3 * B.z);
   vec3 n = normalize(vec3(B.xy, 1.0));
-  vec3 L = normalize(uLightPos - P.xyz);
+  vec3 L = normalize(uLightPos - bp);
   vShade = uLightOn * pow(max(dot(n, L), 0.0), 1.6);
-  float dz = P.z - uScan;                                       // the slice moves from the front of the picture to the back
+  float dz = bp.z - uScan;                                      // the slice moves from the front of the picture to the back
   vScan = exp(-pow(dz * uScanW, 2.0));                          // grains at the slice's depth light up: contour lines
   vWake = dz > 0.0 ? exp(-dz * uScanW * 0.12) : 0.0;            // grains it has just passed dim for a moment
   vMove = smoothstep(0.08, 0.7, sp);
@@ -392,10 +407,14 @@ function buildSim() {
 
   const geo = new THREE.BufferGeometry(), ref = new Float32Array(N * 2);
   for (let i = 0; i < N; i++) { ref[i * 2] = ((i % W) + 0.5) / W; ref[i * 2 + 1] = (Math.floor(i / W) + 0.5) / H; }
+  for (let i = N - 1; i > 0; i--) {            // shuffled, so the first n of them are still a fair sample of the whole picture
+    const j = Math.floor(Math.random() * (i + 1)), x = ref[i * 2], y = ref[i * 2 + 1];
+    ref[i * 2] = ref[j * 2]; ref[i * 2 + 1] = ref[j * 2 + 1]; ref[j * 2] = x; ref[j * 2 + 1] = y;
+  }
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
   geo.setAttribute('ref', new THREE.BufferAttribute(ref, 2));
   const mat = new THREE.ShaderMaterial({ vertexShader: ptsVert, fragmentShader: ptsFrag, transparent: true, depthWrite: false, depthTest: false,
-    uniforms: { tPos: { value: null }, tVel: { value: null }, tA: U.tA, tB: { value: null }, uSize: { value: 1 }, uCamZ: { value: 4 }, uScan: { value: 99 },
+    uniforms: { tPos: { value: null }, tVel: { value: null }, tA: U.tA, tB: { value: null }, uSize: { value: 1 }, uCamZ: { value: 4 }, uScan: { value: 99 }, uBreath: { value: 0 },
       uLightOn: { value: 0 }, uWhite: { value: 0 }, uTrail: { value: 0 }, uTrailGain: { value: 0.6 }, uScanO: { value: new THREE.Vector2() }, uScanW: { value: 60 }, uLightPos: { value: new THREE.Vector3(0, 0, 1) }, uColor: { value: new THREE.Color() }, uLight: { value: new THREE.Color() }, uAlpha: { value: 0.3 } } });
   points = new THREE.Points(geo, mat); points.frustumCulled = false; scene.add(points);
 }
@@ -406,7 +425,7 @@ function setPic(i, travel) {
   pickTrackers(); thumbs(); meta();
   if (tipEl && !document.contains(tipEl)) hideTip();
 }
-function meta() { $('meta').innerHTML = `${String(S.pic + 1).padStart(2, '0')} / ${String(packs.length).padStart(2, '0')} · ${S.light ? 'LIT' : 'UNLIT'}<br>${N.toLocaleString('en-US')} POINTS`; }
+function meta() { $('meta').innerHTML = `${String(S.pic + 1).padStart(2, '0')} / ${String(packs.length).padStart(2, '0')} · ${S.light ? 'LIT' : 'UNLIT'}<br>${Math.round(N * LOD_KEEP[lod]).toLocaleString('en-US')} POINTS`; }
 
 function paint() {
   document.documentElement.classList.toggle('white', S.white);
@@ -416,8 +435,8 @@ function paint() {
   m.blending = S.white ? THREE.NormalBlending : THREE.AdditiveBlending;
   m.uniforms.uColor.value.set(S.white ? '#18181a' : '#f1eee6');
   m.uniforms.uLight.value.set(S.lightCol); m.uniforms.uWhite.value = S.white ? 1 : 0;
-  baseAlpha = (S.white ? 0.42 : 0.27) * Math.sqrt(524288 / N); m.uniforms.uAlpha.value = baseAlpha;
-  m.uniforms.uSize.value = 1.05 * renderer.getPixelRatio();
+  baseAlpha = (S.white ? 0.42 : 0.27) * Math.sqrt(524288 / (N * LOD_KEEP[lod])); m.uniforms.uAlpha.value = baseAlpha;
+  m.uniforms.uSize.value = 1.05 * renderer.getPixelRatio() * LOD_SIZE[lod];
   m.needsUpdate = true;
   renderer.clear();
 }
@@ -522,7 +541,7 @@ function overlay() {
     hx.fillStyle = ink + '0.4)';
     hx.fillText(`DRIFT ${Math.round(U.uDrift.value * 100)}`, F.r - 70, F.t - 12);
     hx.fillText(`${String(S.pic + 1).padStart(2, '0')} / ${String(packs.length).padStart(2, '0')}`, F.l + 10, F.t - 12);
-    hx.fillText(`${N.toLocaleString('en-US')} PTS`, F.l + 10, F.b + 16);
+    hx.fillText(`${Math.round(N * LOD_KEEP[lod]).toLocaleString('en-US')} PTS`, F.l + 10, F.b + 16);
   }
   if (S.guide) {
     lineGlow = Math.max(lineHover || lDrag ? 1 : 0, lineGlow - 0.012);
@@ -586,14 +605,25 @@ function loop() {
     else { fail(e.message || e); throw e; }
   }
 }
+const BREATH_W = 2 * Math.PI / 5.6;        // one slow breath every 5.6 s
 function step() {
-  const real = Math.min(clock.getDelta(), 1 / 30), dt = real * S.speed;   // SPEED scales the sand's clock, not the cursor's
+  const raw = clock.getDelta(), real = Math.min(raw, 1 / 30), dt = real * S.speed;   // SPEED scales the sand's clock, not the cursor's
   U.uDt.value = dt; U.uTime.value += dt;
   U.uKick.value *= Math.exp(-dt * 7); U.uMouseVel.value.multiplyScalar(Math.exp(-real * 6));
+  const sway = SWAY_A * Math.sin(U.uTime.value * SWAY_W);                   // the view sways on its own; a drag still wins, the sway is only a delta
+  camera.position.applyAxisAngle(SWAY_AXIS, sway - swayPrev); swayPrev = sway;
   controls.update();
   gpu.compute();
   const m = points.material.uniforms;
   m.tPos.value = gpu.getCurrentRenderTarget(posVar).texture;
+  const bth = U.uTime.value * BREATH_W; m.uBreath.value = (Math.sin(bth) + 0.089 * Math.sin(2.0 * bth)) / 1.0153;
+  if (raw > 1 / 40) slowFrames++; else slowFrames = 0;                      // a long frame, judged on the unclamped clock
+  if (slowFrames > 45 && lod < LOD_KEEP.length - 1) {
+    lod++; slowFrames = 0; points.geometry.setDrawRange(0, Math.round(N * LOD_KEEP[lod])); paint(); meta();
+  }
+  if (S.pic !== lastPic) { lastPic = S.pic; autoT = 0; }                    // a turn by hand restarts the wait
+  autoT += real * 1000;
+  if (autoT >= AUTO_MS && packs.length > 1) { autoT = 0; next(); }
   m.tVel.value = gpu.getCurrentRenderTarget(velVar).texture;
   m.uCamZ.value = camera.position.length();
   if (S.scan) {
@@ -778,7 +808,7 @@ function boot() {
 }
 function smaller(err) {
   if (H <= 128) { fail(err && err.message ? err.message : err); return false; }
-  teardown(); H = H / 2; N = W * H; frame = 0;
+  teardown(); H = H / 2; N = W * H; frame = 0; lod = 0; slowFrames = 0;     // the rebuild is already lighter; start the ladder again
   try { boot(); return true; } catch (e) { return smaller(e); }
 }
 let started = false;
