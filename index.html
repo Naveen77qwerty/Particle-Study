@@ -108,7 +108,7 @@ button:focus-visible,input:focus-visible,#line:focus-visible{outline:1px solid v
     </div>
     <div class="row">
       <span class="lab">TIME</span>
-      <label class="sl" data-f="speed" data-tip="Speed|Slows down or speeds up all the motion: drifting, kicks and gathering. Left: slow motion. Right: a little faster than normal.">SPEED <input id="sSpeed" type="range" min="0" max="100" value="85"></label>
+      <label class="sl" data-f="speed" data-tip="Speed|Slows down or speeds up the sand outside picture changes. SWARM and MELT transitions always run at a fixed faster speed.">SPEED <input id="sSpeed" type="range" min="0" max="100" value="85"></label>
       <label class="sl" data-f="trail" data-tip="Trail length|How long the streaks behind moving grains take to fade. Right: long, lingering trails. Left: short ones. Moving this turns TRAILS on.">TRAIL <input id="sTrail" type="range" min="0" max="100" value="45"></label>
     </div>
     <div class="row">
@@ -194,8 +194,6 @@ let trailReset = true, baseAlpha = 0.27;
    131,072 at 2.276. It only ever stepped down, so neither does this. */
 const LOD_KEEP = [1, 0.5, 0.25], LOD_SIZE = [1, 1.238, 1.751];
 let lod = 0, slowFrames = 0;
-const AUTO_MS = 6500;                          // the reference turns the page by itself about every 6.5 s
-let autoT = 0, lastPic = 0;
 /* and its view sways in azimuth. Recovered from the reference's view-projection matrix:
    uVP[8]/uVP[0] = tan(theta) gives theta = +/-0.1598 rad (9.15 deg); uVP[0] = S*cos(theta) folds
    the period in half, so the 13.66 s seen there is a 27.3 s sway. */
@@ -255,7 +253,7 @@ function weigh(src, flip) {
   const D = new Float32Array(n); for (let i = 0; i < n; i++) D[i] = 0.68 * (Bl[i] / bmax) + 0.32 * T[i];
   const cdf = new Float32Array(n); let acc = 0; for (let i = 0; i < n; i++) { acc += Wt[i]; cdf[i] = acc; }
   const asp = w / h, X = Math.min(1.25, 0.82 * asp), Y = X / asp, slope = Math.max(w, h) / 34;
-  const A = new Float32Array(N * 4), B = new Float32Array(N * 4);
+  const A = new Float32Array(N * 4), B = new Float32Array(N * 4), C = new Uint8Array(N * 4);
   for (let i = 0; i < N; i++) {
     let px, py, k;
     if (acc > 0) { const u = Math.random() * acc; let lo = 0, hi = n - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (cdf[m] < u) lo = m + 1; else hi = m; } k = lo; px = (k % w) + Math.random(); py = Math.floor(k / w) + Math.random(); }
@@ -264,14 +262,15 @@ function weigh(src, flip) {
     const dl = D[cy * w + Math.max(0, cx - 1)], dr = D[cy * w + Math.min(w - 1, cx + 1)], du = D[Math.max(0, cy - 1) * w + cx], dd = D[Math.min(h - 1, cy + 1) * w + cx];
     A[i * 4] = (px / w - 0.5) * 2 * X; A[i * 4 + 1] = -(py / h - 0.5) * 2 * Y; A[i * 4 + 2] = D[k] + (Math.random() - 0.5) * 0.02; A[i * 4 + 3] = T[k];
     B[i * 4] = -(dr - dl) * slope; B[i * 4 + 1] = (dd - du) * slope; B[i * 4 + 2] = Math.random(); B[i * 4 + 3] = 1;
+    C[i * 4] = d[k * 4]; C[i * 4 + 1] = d[k * 4 + 1]; C[i * 4 + 2] = d[k * 4 + 2]; C[i * 4 + 3] = 255;
   }
-  return { A, B };
+  return { A, B, C };
 }
 
 /* ---------- the sand, on the GPU ---------- */
 const COMMON = `
 uniform sampler2D tA;
-uniform float uTime, uDt, uChange, uHang, uMelt, uSplash, uDrift, uDepth, uMouseOn, uKick;
+uniform float uTime, uDt, uTravelTime, uTravelChange, uHang, uMelt, uSplash, uDrift, uDepth, uMouseOn, uKick;
 uniform vec3 uMouse; uniform vec2 uMouseVel, uKickPos, uLineP, uLineN;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec3 flow(vec3 p, float t){
@@ -279,7 +278,7 @@ vec3 flow(vec3 p, float t){
               sin(p.z * 2.1 + cos(p.x * 2.3 - t * 0.33)) + 0.5 * sin(p.x * 2.9 + t * 0.25),
               sin(p.x * 1.7 + cos(p.y * 2.5 + t * 0.27)));
 }
-float gatherAmt(float s1){ float since = uTime - uChange; float delay = s1 * uHang; return smoothstep(delay, delay + 0.35 + uHang * 0.6, since); }
+float gatherAmt(float s1){ float since = uTravelTime - uTravelChange; float delay = s1 * uHang; return smoothstep(delay, delay + 0.35 + uHang * 0.6, since); }
 float isBlower(vec2 home, float s3, float g){ float sd = dot(home - uLineP, uLineN); return step(s3, smoothstep(0.0, 0.6, sd) * uDrift * 0.9) * step(0.98, g); }
 float lifeRate(float s2){ return (0.16 + 0.42 * s2) * (0.35 + uDrift); }
 `;
@@ -338,13 +337,14 @@ void main(){
   gl_FragColor = vec4(P.xyz + v * uDt, life);
 }`;
 const ptsVert = `
-uniform sampler2D tPos; uniform sampler2D tVel; uniform sampler2D tA; uniform sampler2D tB;
+uniform sampler2D tPos; uniform sampler2D tVel; uniform sampler2D tA; uniform sampler2D tB; uniform sampler2D tColor;
 uniform float uSize, uCamZ, uScan, uLightOn, uBreath; uniform vec3 uLightPos; uniform vec2 uScanO; uniform float uScanW;
 varying float vMove; varying float vWake;
 attribute vec2 ref;
-varying float vA; varying float vShade; varying float vScan;
+varying float vA; varying float vShade; varying float vScan; varying vec3 vColor;
 void main(){
   vec4 P = texture2D(tPos, ref); vec4 A = texture2D(tA, ref); vec4 B = texture2D(tB, ref);
+  vColor = texture2D(tColor, ref).rgb;
   float sp = length(texture2D(tVel, ref).xyz);
   vec3 bp = P.xyz;                                              // breathing: the whole picture, shallow and slow
   bp.xy *= 1.0 + 0.011 * uBreath;
@@ -365,17 +365,17 @@ void main(){
 const ptsFrag = `
 uniform vec3 uColor; uniform vec3 uLight; uniform float uAlpha, uLightOn, uWhite, uTrail, uTrailGain;
 varying float vMove; varying float vWake;
-varying float vA; varying float vShade; varying float vScan;
+varying float vA; varying float vShade; varying float vScan; varying vec3 vColor;
 void main(){
   vec2 c = gl_PointCoord - 0.5; if (dot(c, c) > 0.25) discard;
-  vec3 col = mix(uColor, uLight * mix(1.2, 0.5, uWhite), clamp(vShade * 1.1, 0.0, 1.0) * uLightOn);
+  vec3 col = mix(vColor, uLight * mix(1.2, 0.5, uWhite), clamp(vShade * 1.1, 0.0, 1.0) * uLightOn);
   float a = uAlpha * vA * mix(1.0, 0.25 + 1.5 * vShade, uLightOn) * (1.0 + vScan * 3.0) * (1.0 - 0.55 * vWake * (1.0 - vScan));
   if (uTrail > 0.5) { gl_FragColor = vec4(mix(col, vec3(1.0) - col, uWhite), a * vMove * uTrailGain); return; }
   gl_FragColor = vec4(col, a);
 }`;
 
 const U = {
-  tA: { value: null }, uTime: { value: 0 }, uDt: { value: 1 / 60 }, uChange: { value: 0 }, uHang: { value: 2 }, uMelt: { value: 0 },
+  tA: { value: null }, uTime: { value: 0 }, uDt: { value: 1 / 60 }, uTravelTime: { value: 0 }, uTravelChange: { value: 0 }, uHang: { value: 2 }, uMelt: { value: 0 },
   uSplash: { value: 0.7 }, uDrift: { value: 0.8 }, uDepth: { value: 0.6 }, uMouseOn: { value: 0 }, uKick: { value: 0 },
   uMouse: { value: new THREE.Vector3(9, 9, 0) }, uMouseVel: { value: new THREE.Vector2() }, uKickPos: { value: new THREE.Vector2(9, 9) },
   uLineP: { value: new THREE.Vector2() }, uLineN: { value: new THREE.Vector2(1, 0) }
@@ -383,11 +383,12 @@ const U = {
 
 let pictures = [], ownPics = false, packs = [], gpu, posVar, velVar, points, rowBuf = new Float32Array(W * 4);
 function makeTex(arr) { const t = new THREE.DataTexture(arr, W, H, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; }
+function makeColorTex(arr) { const t = new THREE.DataTexture(arr, W, H, THREE.RGBAFormat, THREE.UnsignedByteType); t.needsUpdate = true; return t; }
 
 function weighAll() {
-  packs.forEach(p => { p.tA.dispose(); p.tB.dispose(); });
+  packs.forEach(p => { p.tA.dispose(); p.tB.dispose(); p.tColor.dispose(); });
   const flip = S.white && S.trueWhite;
-  packs = pictures.map(src => { const w = weigh(src, flip); return { A: w.A, tA: makeTex(w.A), tB: makeTex(w.B) }; });
+  packs = pictures.map(src => { const w = weigh(src, flip); return { A: w.A, tA: makeTex(w.A), tB: makeTex(w.B), tColor: makeColorTex(w.C) }; });
   S.pic = Math.min(S.pic, packs.length - 1);
 }
 
@@ -414,14 +415,14 @@ function buildSim() {
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
   geo.setAttribute('ref', new THREE.BufferAttribute(ref, 2));
   const mat = new THREE.ShaderMaterial({ vertexShader: ptsVert, fragmentShader: ptsFrag, transparent: true, depthWrite: false, depthTest: false,
-    uniforms: { tPos: { value: null }, tVel: { value: null }, tA: U.tA, tB: { value: null }, uSize: { value: 1 }, uCamZ: { value: 4 }, uScan: { value: 99 }, uBreath: { value: 0 },
+    uniforms: { tPos: { value: null }, tVel: { value: null }, tA: U.tA, tB: { value: null }, tColor: { value: null }, uSize: { value: 1 }, uCamZ: { value: 4 }, uScan: { value: 99 }, uBreath: { value: 0 },
       uLightOn: { value: 0 }, uWhite: { value: 0 }, uTrail: { value: 0 }, uTrailGain: { value: 0.6 }, uScanO: { value: new THREE.Vector2() }, uScanW: { value: 60 }, uLightPos: { value: new THREE.Vector3(0, 0, 1) }, uColor: { value: new THREE.Color() }, uLight: { value: new THREE.Color() }, uAlpha: { value: 0.3 } } });
   points = new THREE.Points(geo, mat); points.frustumCulled = false; scene.add(points);
 }
 
 function setPic(i, travel) {
-  S.pic = i; U.tA.value = packs[i].tA; points.material.uniforms.tB.value = packs[i].tB;
-  if (travel) U.uChange.value = U.uTime.value;
+  S.pic = i; U.tA.value = packs[i].tA; points.material.uniforms.tB.value = packs[i].tB; points.material.uniforms.tColor.value = packs[i].tColor;
+  if (travel) U.uTravelChange.value = U.uTravelTime.value;
   pickTrackers(); thumbs(); meta();
   if (tipEl && !document.contains(tipEl)) hideTip();
 }
@@ -491,7 +492,7 @@ lc.addEventListener('keydown', e => {
 let trackers = [];
 /* scan: a slice of light passes through the picture's depth, front to back, then rests */
 let scanR = 0, scanMax = 3, scanRestart = true, settled = true, scanT = 0, scanZ = 0, scanOn = false; const scanO = new THREE.Vector2(), scanRest = new THREE.Vector2();
-function pickTrackers() { trackers = Array.from({ length: S.nTrack }, () => ({ col: Math.floor(Math.random() * W), p: new THREE.Vector3(), seen: 0 })); }
+function pickTrackers() { const born = performance.now(); trackers = Array.from({ length: S.nTrack }, () => ({ col: Math.floor(Math.random() * W), p: new THREE.Vector3(), away: 0, born })); }
 
 /* ---------- input ---------- */
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hit = new THREE.Vector3(), prevHit = new THREE.Vector3();
@@ -574,30 +575,37 @@ function overlay() {
   if (!S.track && !S.links) return;
   const scr = trackers.map(t => { v3.copy(t.p).project(camera); return { x: (v3.x + 1) / 2 * w, y: (1 - v3.y) / 2 * h, t, on: v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1 }; });
   if (S.links) {
-    hx.strokeStyle = ink + '0.5)'; hx.lineWidth = 1.5; hx.beginPath();
+    hx.lineWidth = 1.5;
     scr.forEach((a, i) => {
       if (!a.on) return;
       const near = scr.map((b, j) => ({ j, d: b.on && j !== i ? Math.hypot(a.x - b.x, a.y - b.y) : 1e9 })).sort((p, q) => p.d - q.d).slice(0, 2);
-      near.forEach(n => { if (n.j > i && n.d < 1e8) { hx.moveTo(a.x, a.y); hx.lineTo(scr[n.j].x, scr[n.j].y); } });
+      near.forEach(n => { if (n.j > i && n.d < 1e8) {
+        hx.globalAlpha = Math.max(0, 1 - Math.max(a.t.away, scr[n.j].t.away));
+        hx.strokeStyle = ink + '0.5)'; hx.beginPath(); hx.moveTo(a.x, a.y); hx.lineTo(scr[n.j].x, scr[n.j].y); hx.stroke();
+      } });
     });
-    hx.stroke();
+    hx.globalAlpha = 1;
   }
   if (S.track) {
     scr.forEach((s, i) => {
       if (!s.on) return;
+      const age = Math.max(0, (performance.now() - s.t.born) / 1000), enter = Math.min(1, age / 0.12);
+      const bounce = 1 + Math.exp(-8 * age) * Math.cos(16 * age) * 0.24;
+      hx.save(); hx.globalAlpha = enter * Math.max(0, 1 - s.t.away); hx.translate(s.x, s.y); hx.scale(bounce, bounce);
       const b = 9; hx.strokeStyle = ink + '0.9)'; hx.lineWidth = 1.1; hx.beginPath();
-      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { hx.moveTo(s.x + sx * b, s.y + sy * (b - 4)); hx.lineTo(s.x + sx * b, s.y + sy * b); hx.lineTo(s.x + sx * (b - 4), s.y + sy * b); }
-      hx.moveTo(s.x - 2.5, s.y); hx.lineTo(s.x + 2.5, s.y); hx.moveTo(s.x, s.y - 2.5); hx.lineTo(s.x, s.y + 2.5); hx.stroke();
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { hx.moveTo(sx * b, sy * (b - 4)); hx.lineTo(sx * b, sy * b); hx.lineTo(sx * (b - 4), sy * b); }
+      hx.moveTo(-2.5, 0); hx.lineTo(2.5, 0); hx.moveTo(0, -2.5); hx.lineTo(0, 2.5); hx.stroke();
       const A = packs[S.pic].A, c = s.t.col * 4, p = s.t.p;
       const away = Math.hypot(p.x - A[c], p.y - A[c + 1]) > 0.06;
       hx.fillStyle = ink + (away ? '0.6)' : '0.92)');
-      hx.fillText(`${String(i + 1).padStart(2, '0')}  ${away ? 'SEEK' : `${f2(p.x)} ${f2(p.y)} ${f2(p.z)}`}`, s.x + b + 6, s.y);
+      hx.fillText(`${String(i + 1).padStart(2, '0')}  ${away ? 'SEEK' : `${f2(p.x)} ${f2(p.y)} ${f2(p.z)}`}`, b + 6, 0); hx.restore();
     });
   }
 }
 
 /* ---------- loop ---------- */
 const clock = new THREE.Clock(); let frame = 0, lightAng = 0;
+const TRAVEL_RATE = 2; // SWARM / MELT transitions run at a fixed 2x rate, independent of SPEED
 function loop() {
   requestAnimationFrame(loop);
   try { step(); } catch (e) {
@@ -607,8 +615,11 @@ function loop() {
 }
 const BREATH_W = 2 * Math.PI / 5.6;        // one slow breath every 5.6 s
 function step() {
-  const raw = clock.getDelta(), real = Math.min(raw, 1 / 30), dt = real * S.speed;   // SPEED scales the sand's clock, not the cursor's
-  U.uDt.value = dt; U.uTime.value += dt;
+  const raw = clock.getDelta(), real = Math.min(raw, 1 / 30);
+  const travelDuration = 0.35 + 1.6 * U.uHang.value;
+  const traveling = U.uTravelTime.value - U.uTravelChange.value < travelDuration;
+  const dt = real * (traveling ? TRAVEL_RATE : S.speed);
+  U.uDt.value = dt; U.uTime.value += real * S.speed; U.uTravelTime.value += real * TRAVEL_RATE;
   U.uKick.value *= Math.exp(-dt * 7); U.uMouseVel.value.multiplyScalar(Math.exp(-real * 6));
   const sway = SWAY_A * Math.sin(U.uTime.value * SWAY_W);                   // the view sways on its own; a drag still wins, the sway is only a delta
   camera.position.applyAxisAngle(SWAY_AXIS, sway - swayPrev); swayPrev = sway;
@@ -621,9 +632,6 @@ function step() {
   if (slowFrames > 45 && lod < LOD_KEEP.length - 1) {
     lod++; slowFrames = 0; points.geometry.setDrawRange(0, Math.round(N * LOD_KEEP[lod])); paint(); meta();
   }
-  if (S.pic !== lastPic) { lastPic = S.pic; autoT = 0; }                    // a turn by hand restarts the wait
-  autoT += real * 1000;
-  if (autoT >= AUTO_MS && packs.length > 1) { autoT = 0; next(); }
   m.tVel.value = gpu.getCurrentRenderTarget(velVar).texture;
   m.uCamZ.value = camera.position.length();
   if (S.scan) {
@@ -640,7 +648,7 @@ function step() {
   if (U.uMouseOn.value > 0.5) m.uLightPos.value.set(U.uMouse.value.x, U.uMouse.value.y, 0.9);
   else m.uLightPos.value.set(Math.cos(lightAng) * 1.4, Math.sin(lightAng * 0.7) * 0.9, 0.9);
   if (frame % 3 === 0) {
-    try { renderer.readRenderTargetPixels(gpu.getCurrentRenderTarget(posVar), 0, 0, W, 1, rowBuf); trackers.forEach(t => t.p.set(rowBuf[t.col * 4], rowBuf[t.col * 4 + 1], rowBuf[t.col * 4 + 2])); } catch (e) {}
+    try { renderer.readRenderTargetPixels(gpu.getCurrentRenderTarget(posVar), 0, 0, W, 1, rowBuf); trackers.forEach(t => { const i = t.col * 4; t.p.set(rowBuf[i], rowBuf[i + 1], rowBuf[i + 2]); t.away = Math.max(0, Math.min(1, rowBuf[i + 3])); }); } catch (e) {}
   }
   if (S.trails) {
     const fEff = 1 - Math.pow(1 - S.fade, real * 60);              // same trail length at 60 Hz or 120 Hz
@@ -667,7 +675,7 @@ function thumbs() {
     const b = document.createElement('button'); b.className = 'pic'; b.type = 'button'; b.setAttribute('aria-pressed', String(i === S.pic)); b.setAttribute('aria-label', `Picture ${i + 1}`); b.dataset.tip = `Picture ${i + 1}|${i === S.pic ? 'This is the picture showing now.' : 'Gathers the sand into this picture.'}`;
     const c = document.createElement('canvas'); c.width = c.height = 84; const x = c.getContext('2d');
     x.fillStyle = '#000'; x.fillRect(0, 0, 84, 84); const s = Math.max(84 / src.width, 84 / src.height) * 0.9;
-    x.filter = 'grayscale(1)'; x.drawImage(src, (84 - src.width * s) / 2, (84 - src.height * s) / 2, src.width * s, src.height * s);
+    x.drawImage(src, (84 - src.width * s) / 2, (84 - src.height * s) / 2, src.width * s, src.height * s);
     const n = document.createElement('i'); n.textContent = String(i + 1);
     b.append(c, n); b.addEventListener('click', () => { if (i !== S.pic) setPic(i, true); }); nav.appendChild(b);
   });
@@ -722,7 +730,7 @@ for (const id in sl) { const el = $(id); sl[id](el.value / 100); el.addEventList
 }); }
 document.querySelectorAll('[data-d]').forEach(b => b.addEventListener('click', () => setDraw(b.dataset.d, !S[b.dataset.d])));
 document.querySelectorAll('[data-t]').forEach(b => b.addEventListener('click', () => { S.nTrack = +b.dataset.t; document.querySelectorAll('[data-t]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); pickTrackers(); }));
-document.querySelectorAll('[data-tr]').forEach(b => b.addEventListener('click', () => { U.uMelt.value = +b.dataset.tr; U.uChange.value = U.uTime.value; document.querySelectorAll('[data-tr]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); }));
+document.querySelectorAll('[data-tr]').forEach(b => b.addEventListener('click', () => { U.uMelt.value = +b.dataset.tr; U.uTravelChange.value = U.uTravelTime.value; document.querySelectorAll('[data-tr]').forEach(o => o.setAttribute('aria-pressed', String(o === b))); }));
 document.querySelectorAll('[data-ow]').forEach(b => b.addEventListener('click', () => {
   const t = b.dataset.ow === 'true'; document.querySelectorAll('[data-ow]').forEach(o => o.setAttribute('aria-pressed', String(o === b)));
   const changed = t !== S.trueWhite; S.trueWhite = t;
