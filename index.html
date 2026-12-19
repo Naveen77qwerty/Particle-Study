@@ -31,7 +31,7 @@ button:focus-visible,input:focus-visible,#line:focus-visible{outline:1px solid v
 .tr{position:fixed;right:24px;top:20px;display:flex;flex-direction:column;align-items:center;gap:10px}
 .ic{width:30px;height:30px;display:grid;place-items:center;color:var(--ink)}
 .ic svg{width:22px;height:22px}
-.pics{position:fixed;left:28px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - 180px);overflow-y:auto;scrollbar-width:none}
+.pics{position:fixed;left:28px;top:110px;bottom:calc(var(--barh,172px) + 16px);display:flex;flex-direction:column;justify-content:safe center;gap:10px;overflow-y:auto;scrollbar-width:none}
 .pics::-webkit-scrollbar{display:none}
 .pic{display:flex;align-items:center;gap:12px;padding:0;min-height:0;flex:none}
 .pic canvas{width:42px;height:42px;display:block;border:1px solid transparent}
@@ -74,12 +74,12 @@ button:focus-visible,input:focus-visible,#line:focus-visible{outline:1px solid v
 :root.clean .tl,:root.clean .hint,:root.clean .tr,:root.clean .pics,:root.clean .bar,:root.clean #credits{opacity:0;pointer-events:none}
 :root.clean .bar>*{pointer-events:none}
 .dim{opacity:.45}
-@media(max-width:900px){.hint{display:none}.bar{grid-template-columns:minmax(0,1fr) auto;padding:8px 16px 12px;gap:8px 18px;background:linear-gradient(to top,var(--bg) 46%,var(--bg0))}.mid{grid-column:1/-1;order:-1}.pics{top:96px;bottom:auto;transform:none;flex-direction:row;left:16px;max-height:none;overflow-x:auto;overflow-y:hidden;max-width:calc(100vw - 86px)}.pics .pic i{display:none}.tl{left:16px;top:14px}.sl input{width:56px}}
+@media(max-width:900px){.hint{display:none}.bar{grid-template-columns:minmax(0,1fr) auto;padding:8px 16px 12px;gap:8px 18px;background:linear-gradient(to top,var(--bg) 46%,var(--bg0));max-height:calc(100vh - 150px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}.bar::-webkit-scrollbar{display:none}.mid{grid-column:1/-1;order:-1}.pics{top:96px;bottom:auto;flex-direction:row;left:16px;overflow-x:auto;overflow-y:hidden;max-width:calc(100vw - 86px)}.pics .pic i{display:none}.tl{left:16px;top:14px}.sl input{width:56px}}
 /* Phones: one column so every control shares a left edge, sliders on a fixed label
    grid so their tracks line up, and the whole bar capped so the sand keeps the screen. */
 @media(max-width:700px){
   .bar{grid-template-columns:minmax(0,1fr);gap:9px;padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px));
-       max-height:46vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+       max-height:min(46vh,calc(100vh - 150px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
   .bar::-webkit-scrollbar{display:none}
   .col:not(.mid){order:1;flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 20px}
   .mid{order:2}
@@ -552,9 +552,10 @@ const v3 = new THREE.Vector3();
 const f2 = n => (n < 0 ? '−' : '+') + Math.abs(n).toFixed(2);
 let barH = 196;                                        // the controls get tall on a phone, so the frame follows them
 { const barEl = document.querySelector('.bar');
-  new ResizeObserver(() => { barH = barEl.getBoundingClientRect().height; }).observe(barEl); }
+  new ResizeObserver(() => { barH = barEl.getBoundingClientRect().height;
+    document.documentElement.style.setProperty('--barh', barH + 'px'); }).observe(barEl); }
 function frameBox(w, h) {
-  const narrow = w < 900, bot = narrow ? Math.min(barH + 28, h * 0.58) : 152;
+  const narrow = w < 900, bot = narrow ? Math.min(barH + 28, h * 0.58) : Math.max(152, barH + 28);
   return { l: narrow ? 16 : 150, r: w - (narrow ? 16 : 150), t: narrow ? 150 : 74, b: h - bot };
 }
 function overlay() {
@@ -562,6 +563,7 @@ function overlay() {
   hx.clearRect(0, 0, w, h); hx.font = '500 10px Manrope, sans-serif'; hx.textBaseline = 'middle';
   if ('letterSpacing' in hx) hx.letterSpacing = '1.5px';
   const F = frameBox(w, h);
+  if (F.b - F.t < 120) return;                          // a short window leaves no band for the frame; the controls get it
   if (S.marks) {
     hx.strokeStyle = ink + '0.26)'; hx.lineWidth = 1; hx.beginPath();
     for (let x = F.l + 24, i = 0; x <= F.r - 24; x += 9, i++) { const L = i % 5 === 0 ? 10 : 5; hx.moveTo(x, F.t); hx.lineTo(x, F.t + L); hx.moveTo(x, F.b); hx.lineTo(x, F.b - L); }
