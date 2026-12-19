@@ -13,8 +13,8 @@
    PICTURE: the full-screen cloud, rulers and tracker boxes drawn over it
    COLOUR and TYPE: black or white paper, bone-white sand, one chosen light colour; Manrope, tiny tracked capitals as in the reference
    LAYOUT: cloud fills the screen; title top left, pictures down the left, instrument rows along the bottom */
-:root{--bg:#050506;--ink:#e9e8e4;--mute:#7b7a76;--line:#2a2a2e}
-:root.white{--bg:#f2f1ed;--ink:#121214;--mute:#7a7972;--line:#d2d0c9}
+:root{--bg:#050506;--bg0:#05050600;--ink:#e9e8e4;--mute:#7b7a76;--line:#2a2a2e}
+:root.white{--bg:#f2f1ed;--bg0:#f2f1ed00;--ink:#121214;--mute:#7a7972;--line:#d2d0c9}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:500 11px/1.5 Manrope,system-ui,sans-serif;letter-spacing:.18em;overflow:hidden;-webkit-font-smoothing:antialiased}
 #gl,#hud{position:fixed;inset:0;width:100%;height:100%;display:block}
@@ -56,7 +56,7 @@ button:focus-visible,input:focus-visible,#line:focus-visible{outline:1px solid v
 .sw{width:13px;height:13px;border-radius:50%;padding:0;min-height:0;border:0;margin:0 3px}
 .sw[aria-pressed=true]{outline:1px solid var(--ink);outline-offset:3px}
 .cust{width:13px;height:13px;border-radius:50%;border:1px dashed var(--mute);overflow:hidden;position:relative;margin:0 3px}
-.cust input{position:absolute;inset:-6px;opacity:0;cursor:pointer}
+.cust input{position:absolute;inset:-6px;width:25px;height:25px;opacity:0;cursor:pointer}
 #credits{position:fixed;right:24px;top:180px;width:min(340px,80vw);background:var(--bg);border:1px solid var(--line);padding:18px;display:none;letter-spacing:.06em;font-size:12px;line-height:1.6;color:var(--mute);text-transform:none}
 #credits b{color:var(--ink);font-weight:600}
 .err{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:24px;color:var(--mute)}
@@ -74,7 +74,25 @@ button:focus-visible,input:focus-visible,#line:focus-visible{outline:1px solid v
 :root.clean .tl,:root.clean .hint,:root.clean .tr,:root.clean .pics,:root.clean .bar,:root.clean #credits{opacity:0;pointer-events:none}
 :root.clean .bar>*{pointer-events:none}
 .dim{opacity:.45}
-@media(max-width:900px){.hint{display:none}.bar{grid-template-columns:minmax(0,1fr) auto;padding:8px 16px 12px;gap:8px 18px}.mid{grid-column:1/-1;order:-1}.pics{top:auto;bottom:auto;top:96px;transform:none;flex-direction:row;left:16px}.pics .pic i{display:none}.tl{left:16px;top:14px}.sl input{width:56px}}
+@media(max-width:900px){.hint{display:none}.bar{grid-template-columns:minmax(0,1fr) auto;padding:8px 16px 12px;gap:8px 18px;background:linear-gradient(to top,var(--bg) 46%,var(--bg0))}.mid{grid-column:1/-1;order:-1}.pics{top:96px;bottom:auto;transform:none;flex-direction:row;left:16px;max-height:none;overflow-x:auto;overflow-y:hidden;max-width:calc(100vw - 86px)}.pics .pic i{display:none}.tl{left:16px;top:14px}.sl input{width:56px}}
+/* Phones: one column so every control shares a left edge, sliders on a fixed label
+   grid so their tracks line up, and the whole bar capped so the sand keeps the screen. */
+@media(max-width:700px){
+  .bar{grid-template-columns:minmax(0,1fr);gap:9px;padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px));
+       max-height:46vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+  .bar::-webkit-scrollbar{display:none}
+  .col:not(.mid){order:1;flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 20px}
+  .mid{order:2}
+  .right{order:3;align-items:flex-start}
+  .linebox{order:4;flex-direction:row;align-items:center;gap:10px;align-self:flex-start}
+  .row:has(.sl){display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
+  .row:has(.sl) .lab{grid-column:1/-1}
+  .sl{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px}
+  .sl input{width:100%}
+  .sw,.cust{position:relative;margin:0 7px}
+  .sw::after{content:"";position:absolute;inset:-11px}                /* 35px touch target, 13px dot */
+  .cust input{inset:-11px;width:35px;height:35px}
+}
 </style>
 </head>
 <body>
@@ -532,7 +550,13 @@ addEventListener('resize', size);
 /* ---------- overlay ---------- */
 const v3 = new THREE.Vector3();
 const f2 = n => (n < 0 ? '−' : '+') + Math.abs(n).toFixed(2);
-function frameBox(w, h) { const narrow = w < 900; return { l: narrow ? 16 : 150, r: w - (narrow ? 16 : 150), t: narrow ? 150 : 74, b: h - (narrow ? 196 : 152) }; }
+let barH = 196;                                        // the controls get tall on a phone, so the frame follows them
+{ const barEl = document.querySelector('.bar');
+  new ResizeObserver(() => { barH = barEl.getBoundingClientRect().height; }).observe(barEl); }
+function frameBox(w, h) {
+  const narrow = w < 900, bot = narrow ? Math.min(barH + 28, h * 0.58) : 152;
+  return { l: narrow ? 16 : 150, r: w - (narrow ? 16 : 150), t: narrow ? 150 : 74, b: h - bot };
+}
 function overlay() {
   const w = innerWidth, h = innerHeight, ink = S.white ? 'rgba(18,18,20,' : 'rgba(233,232,228,';
   hx.clearRect(0, 0, w, h); hx.font = '500 10px Manrope, sans-serif'; hx.textBaseline = 'middle';
@@ -566,7 +590,7 @@ function overlay() {
       hx.stroke();
       hx.beginPath(); hx.arc(C[0], C[1], 4 + g * 2, 0, 7); hx.stroke();
       hx.restore();
-      if (g > 0.05) { hx.fillStyle = ink + (0.85 * g).toFixed(3) + ')'; hx.fillText(`DRIFT LINE · ${f2(LINE.x)} ${f2(LINE.y)}`, C[0] + 12, C[1] - 12); }
+      if (g > 0.05) { hx.fillStyle = ink + (0.85 * g).toFixed(3) + ')'; const lt = `DRIFT LINE · ${f2(LINE.x)} ${f2(LINE.y)}`; hx.fillText(lt, Math.max(F.l, Math.min(C[0] + 12, F.r - hx.measureText(lt).width)), C[1] - 12); }
     }
   }
   if (S.scan) {   // a small depth gauge under the frame: front on the left, back on the right
@@ -578,7 +602,12 @@ function overlay() {
     hx.fillText(scanOn ? `SCAN Z ${f2(scanZ)}` : 'SCAN', gx + gw + 10, gy);
   }
   if (!S.track && !S.links) return;
-  const scr = trackers.map(t => { v3.copy(t.p).project(camera); return { x: (v3.x + 1) / 2 * w, y: (1 - v3.y) / 2 * h, t, on: v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1 }; });
+  const scr = trackers.map(t => {
+    v3.copy(t.p).project(camera);
+    const x = (v3.x + 1) / 2 * w, y = (1 - v3.y) / 2 * h;
+    const vis = v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1;
+    return { x, y, t, on: vis && (w >= 900 || (x > F.l && x < F.r - 56 && y > F.t && y < F.b)) };
+  });
   if (S.links) {
     hx.lineWidth = 1.5;
     scr.forEach((a, i) => {
