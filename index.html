@@ -188,7 +188,8 @@ const blitMat = new THREE.ShaderMaterial({ vertexShader: quadV, fragmentShader: 
   void main(){ vec3 t = texture2D(tMap, vUv).rgb; gl_FragColor = vec4(clamp(mix(uBg + t, uBg - t, uWhite), 0.0, 1.0), 1.0); }`,
   uniforms: { tMap: { value: trailRT.texture }, uBg: { value: new THREE.Vector3(5 / 255, 5 / 255, 6 / 255) }, uWhite: { value: 0 } }, depthTest: false, depthWrite: false });
 for (const [sc, mt] of [[fadeScene, fadeMat], [blitScene, blitMat]]) { const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mt); q.frustumCulled = false; sc.add(q); }
-let trailReset = true, baseAlpha = 0.27;
+let trailReset = true, baseAlpha = 0.27, paperMix = 0;
+const PAPER_DARK = new THREE.Color(0x050506), PAPER_LIGHT = new THREE.Color(0xf2f1ed), PAPER_BG = new THREE.Color();
 /* Adaptive detail. When frames run long the cloud sheds grains and draws the rest larger, so it keeps
    its weight. Measured on the reference: 524,288 points at size 1.300, then 262,144 at 1.609, then
    131,072 at 2.276. It only ever stepped down, so neither does this. */
@@ -369,8 +370,9 @@ varying float vA; varying float vShade; varying float vScan; varying vec3 vColor
 void main(){
   vec2 c = gl_PointCoord - 0.5; if (dot(c, c) > 0.25) discard;
   vec3 col = mix(vColor, uLight * mix(1.2, 0.5, uWhite), clamp(vShade * 1.1, 0.0, 1.0) * uLightOn);
+  col = mix(col, vec3(0.0), uWhite);
   float a = uAlpha * vA * mix(1.0, 0.25 + 1.5 * vShade, uLightOn) * (1.0 + vScan * 3.0) * (1.0 - 0.55 * vWake * (1.0 - vScan));
-  if (uTrail > 0.5) { gl_FragColor = vec4(mix(col, vec3(1.0) - col, uWhite), a * vMove * uTrailGain); return; }
+  if (uTrail > 0.5) { gl_FragColor = vec4(mix(vec3(1.0) - col, col, uWhite), a * vMove * uTrailGain); return; }
   gl_FragColor = vec4(col, a);
 }`;
 
@@ -430,13 +432,10 @@ function meta() { $('meta').innerHTML = `${String(S.pic + 1).padStart(2, '0')} /
 
 function paint() {
   document.documentElement.classList.toggle('white', S.white);
-  const bg = S.white ? 0xf2f1ed : 0x050506;
-  renderer.setClearColor(bg, 1); blitMat.uniforms.uBg.value.set(((bg >> 16) & 255) / 255, ((bg >> 8) & 255) / 255, (bg & 255) / 255); blitMat.uniforms.uWhite.value = S.white ? 1 : 0; trailReset = true;
+  trailReset = true;
   const m = points.material;
-  m.blending = S.white ? THREE.NormalBlending : THREE.AdditiveBlending;
   m.uniforms.uColor.value.set(S.white ? '#18181a' : '#f1eee6');
-  m.uniforms.uLight.value.set(S.lightCol); m.uniforms.uWhite.value = S.white ? 1 : 0;
-  baseAlpha = (S.white ? 0.42 : 0.27) * Math.sqrt(524288 / (N * LOD_KEEP[lod])); m.uniforms.uAlpha.value = baseAlpha;
+  m.uniforms.uLight.value.set(S.lightCol);
   m.uniforms.uSize.value = 1.05 * renderer.getPixelRatio() * LOD_SIZE[lod];
   m.needsUpdate = true;
   renderer.clear();
@@ -616,6 +615,16 @@ function loop() {
 const BREATH_W = 2 * Math.PI / 5.6;        // one slow breath every 5.6 s
 function step() {
   const raw = clock.getDelta(), real = Math.min(raw, 1 / 30);
+  paperMix += ((S.white ? 1 : 0) - paperMix) * (1 - Math.exp(-real * 7));
+  PAPER_BG.copy(PAPER_DARK).lerp(PAPER_LIGHT, paperMix);
+  renderer.setClearColor(PAPER_BG, 1);
+  blitMat.uniforms.uBg.value.set(5 / 255 + (242 - 5) / 255 * paperMix, 5 / 255 + (241 - 5) / 255 * paperMix, 6 / 255 + (237 - 6) / 255 * paperMix);
+  blitMat.uniforms.uWhite.value = paperMix;
+  const mode = points.material;
+  mode.blending = paperMix > 0.5 ? THREE.NormalBlending : THREE.AdditiveBlending;
+  mode.uniforms.uWhite.value = paperMix;
+  baseAlpha = (0.27 + 0.38 * paperMix) * Math.sqrt(524288 / (N * LOD_KEEP[lod]));
+  mode.uniforms.uAlpha.value = baseAlpha;
   const travelDuration = 0.35 + 1.6 * U.uHang.value;
   const traveling = U.uTravelTime.value - U.uTravelChange.value < travelDuration;
   const dt = real * (traveling ? TRAVEL_RATE : S.speed);
