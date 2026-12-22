@@ -78,8 +78,8 @@ button:focus-visible,input:focus-visible,#line:focus-visible{outline:1px solid v
 /* Phones: one column so every control shares a left edge, sliders on a fixed label
    grid so their tracks line up, and the whole bar capped so the sand keeps the screen. */
 @media(max-width:700px){
-  .bar{grid-template-columns:minmax(0,1fr);gap:9px;padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px));
-       max-height:min(46vh,calc(100vh - 150px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+  .bar{grid-template-columns:minmax(0,1fr);gap:6px;padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px));
+       max-height:min(max(46vh,440px),52vh,calc(100vh - 150px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
   .bar::-webkit-scrollbar{display:none}
   .col:not(.mid){order:1;flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 20px}
   .mid{order:2}
@@ -89,7 +89,23 @@ button:focus-visible,input:focus-visible,#line:focus-visible{outline:1px solid v
   .row:has(.sl) .lab{grid-column:1/-1}
   .sl{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px}
   .sl input{width:100%}
+  /* one hanging label column (78px) shared by DRAW, TRACKERS, TRAVEL, ON WHITE, LIGHT and LINE */
+  .mid{gap:10px}
+  .row:has(.sl) .lab{margin-top:4px}
+  .mid .row:not(:has(.sl)){display:grid;grid-template-columns:78px repeat(3,minmax(0,1fr));gap:0 6px;align-items:center;justify-items:start}
+  .mid .row:not(:has(.sl)) .lab{grid-column:1;margin:0}
+  .mid .row:not(:has(.sl)) .lab:first-child{grid-row:span 2}
+  .mid .row>span[style]{grid-column:1/-1;width:auto!important;height:0}
+  .right{gap:0;width:100%}
+  .right .row{flex-wrap:nowrap;gap:6px}
+  .right .row,#lights{min-height:30px}
+  .right .row .lab{flex:0 0 78px;margin:0}
+  #lights{display:grid;grid-template-columns:78px repeat(7,minmax(0,1fr));gap:6px;justify-items:start}
+  #lights .lab{margin:0}
+  .linebox{gap:6px}
+  .linebox span{flex:0 0 78px}
   .sw,.cust{position:relative;margin:0 7px}
+  #lights .sw,#lights .cust{margin:0}
   .sw::after{content:"";position:absolute;inset:-11px}                /* 35px touch target, 13px dot */
   .cust input{inset:-11px;width:35px;height:35px}
 }
@@ -556,7 +572,7 @@ let barH = 196;                                        // the controls get tall 
     document.documentElement.style.setProperty('--barh', barH + 'px'); }).observe(barEl); }
 function frameBox(w, h) {
   const narrow = w < 900, bot = narrow ? Math.min(barH + 28, h * 0.58) : Math.max(152, barH + 28);
-  return { l: narrow ? 16 : 150, r: w - (narrow ? 16 : 150), t: narrow ? 150 : 74, b: h - bot };
+  return { l: narrow ? 16 : 150, r: w - (narrow ? 16 : 150), t: narrow ? 166 : 74, b: h - bot };
 }
 function overlay() {
   const w = innerWidth, h = innerHeight, ink = S.white ? 'rgba(18,18,20,' : 'rgba(233,232,228,';
@@ -592,7 +608,7 @@ function overlay() {
       hx.stroke();
       hx.beginPath(); hx.arc(C[0], C[1], 4 + g * 2, 0, 7); hx.stroke();
       hx.restore();
-      if (g > 0.05) { hx.fillStyle = ink + (0.85 * g).toFixed(3) + ')'; const lt = `DRIFT LINE · ${f2(LINE.x)} ${f2(LINE.y)}`; hx.fillText(lt, Math.max(F.l, Math.min(C[0] + 12, F.r - hx.measureText(lt).width)), C[1] - 12); }
+      if (g > 0.05) { hx.fillStyle = ink + (0.85 * g).toFixed(3) + ')'; const lt = `DRIFT LINE · ${f2(LINE.x)} ${f2(LINE.y)}`; hx.fillText(lt, Math.max(F.l, Math.min(C[0] + 12, F.r - hx.measureText(lt).width)), Math.max(F.t + 10, Math.min(C[1] - 12, F.b - 10))); }
     }
   }
   if (S.scan) {   // a small depth gauge under the frame: front on the left, back on the right
