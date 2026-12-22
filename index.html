@@ -556,6 +556,17 @@ function size() {
   renderer.setSize(w, h, false); camera.aspect = w / h;
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   camera.position.setLength(Math.max(1.05 / t, 1.45 / (t * camera.aspect)));
+  camera.clearViewOffset();
+  if (w < 900) {                                        // phones: seat the picture inside the HUD frame, not the whole screen
+    let F = frameBox(w, h);
+    if (F.b - F.t < 120) F = { l: 16, r: w - 16, t: 146, b: h - Math.min(barH, h * 0.52) - 8 };   // frame too short to draw: use the free space above the controls
+    const fw = F.r - F.l - 24, fh = F.b - F.t - 24;
+    if (fh >= 60) {
+      const ppu = Math.min(fh / 2.1, fw / 2.9);        // pixels per world unit so the picture just fits the frame
+      camera.position.setLength(h / (2 * t * ppu));
+      camera.setViewOffset(w, h, w / 2 - (F.l + F.r) / 2, h / 2 - (F.t + F.b) / 2, w, h);
+    }
+  }
   camera.updateProjectionMatrix();
   const d = Math.min(devicePixelRatio, 2); hud.width = w * d; hud.height = h * d;
   const db = renderer.getDrawingBufferSize(new THREE.Vector2()); trailRT.setSize(db.x, db.y); trailReset = true; hx.setTransform(d, 0, 0, d, 0, 0);
@@ -566,10 +577,10 @@ addEventListener('resize', size);
 /* ---------- overlay ---------- */
 const v3 = new THREE.Vector3();
 const f2 = n => (n < 0 ? '−' : '+') + Math.abs(n).toFixed(2);
-let barH = 196;                                        // the controls get tall on a phone, so the frame follows them
+let ready = false, barH = 196;                                        // the controls get tall on a phone, so the frame follows them
 { const barEl = document.querySelector('.bar');
   new ResizeObserver(() => { barH = barEl.getBoundingClientRect().height;
-    document.documentElement.style.setProperty('--barh', barH + 'px'); }).observe(barEl); }
+    document.documentElement.style.setProperty('--barh', barH + 'px'); if (typeof size === 'function' && ready) size(); }).observe(barEl); }
 function frameBox(w, h) {
   const narrow = w < 900, bot = narrow ? Math.min(barH + 28, h * 0.58) : Math.max(152, barH + 28);
   return { l: narrow ? 16 : 150, r: w - (narrow ? 16 : 150), t: narrow ? 166 : 74, b: h - bot };
@@ -866,7 +877,7 @@ function setClean(on) { document.documentElement.classList.toggle('clean', on); 
 $('show').addEventListener('click', () => setClean(false));
 
 /* ---------- start ---------- */
-size(); lineSync();
+size(); ready = true; lineSync();
 const fontReady = document.fonts ? document.fonts.load('800 300px Manrope').catch(() => {}) : Promise.resolve();
 function teardown() {
   if (points) { scene.remove(points); points.geometry.dispose(); points.material.dispose(); points = null; }
