@@ -18,6 +18,7 @@
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:500 11px/1.5 Manrope,system-ui,sans-serif;letter-spacing:.18em;overflow:hidden;-webkit-font-smoothing:antialiased}
 #gl,#hud{position:fixed;inset:0;width:100%;height:100%;display:block}
+#svh{position:fixed;left:0;top:0;width:0;height:100svh;visibility:hidden;pointer-events:none}
 #hud{pointer-events:none}
 #gl{cursor:crosshair;touch-action:none}
 button{font:inherit;letter-spacing:inherit;color:var(--mute);background:none;border:0;padding:6px 0;min-height:30px;cursor:pointer;text-transform:uppercase}
@@ -79,8 +80,7 @@ button:focus-visible,input:focus-visible,#line:focus-visible{outline:1px solid v
    grid so their tracks line up, and the whole bar capped so the sand keeps the screen. */
 @media(max-width:700px){
   .bar{grid-template-columns:minmax(0,1fr);gap:6px;padding:10px 16px calc(12px + env(safe-area-inset-bottom,0px));
-       max-height:min(max(46vh,440px),52vh,calc(100vh - 150px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
-  .bar::-webkit-scrollbar{display:none}
+       }
   .col:not(.mid){order:1;flex-direction:row;flex-wrap:wrap;align-items:center;gap:4px 20px}
   .mid{order:2}
   .right{order:3;align-items:flex-start}
@@ -89,6 +89,14 @@ button:focus-visible,input:focus-visible,#line:focus-visible{outline:1px solid v
   .row:has(.sl) .lab{grid-column:1/-1}
   .sl{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px}
   .sl input{width:100%}
+  /* the page scrolls: the first screen is the picture, the controls sit below and slide up over it */
+  #gl,#hud{position:absolute;bottom:auto;height:100lvh}      /* they scroll away with the first screen */
+  html,body{height:auto;overflow-x:hidden;overflow-y:auto}
+  body{overflow:visible}
+  .tl,.tr,.pics{position:absolute}
+  .bar{position:relative;margin-top:calc(100svh - 72px);pointer-events:auto;max-height:none;overflow:visible;
+       background:linear-gradient(to bottom,var(--bg0),var(--bg) 64px);padding-top:30px}
+  :root.clean .bar{display:none}
   /* one hanging label column (78px) shared by DRAW, TRACKERS, TRAVEL, ON WHITE, LIGHT and LINE */
   .mid{gap:10px}
   .row:has(.sl) .lab{margin-top:4px}
@@ -112,6 +120,7 @@ button:focus-visible,input:focus-visible,#line:focus-visible{outline:1px solid v
 </style>
 </head>
 <body>
+<div id="svh"></div>
 <canvas id="gl" aria-label="The cloud: every point has a place in each picture. Move or click to kick the sand, drag to turn it, scroll to zoom."></canvas>
 <canvas id="hud" aria-hidden="true"></canvas>
 
@@ -538,7 +547,7 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.
 let mx = -1, my = -1, hasPrev = false, lastMove = 0;
 function toWorld(cx, cy) { const r = glc.getBoundingClientRect(); ndc.set((cx - r.left) / r.width * 2 - 1, -((cy - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.ray.intersectPlane(plane, hit); }
 glc.addEventListener('pointermove', e => {
-  mx = e.clientX; my = e.clientY;
+  mx = e.clientX; my = e.clientY - glc.getBoundingClientRect().top;
   if (!toWorld(e.clientX, e.clientY)) return;
   const t = performance.now(), dt = Math.max(8, t - lastMove) / 1000; lastMove = t;
   if (hasPrev) { const vx = (hit.x - prevHit.x) / dt, vy = (hit.y - prevHit.y) / dt; U.uMouseVel.value.lerp(new THREE.Vector2(vx, vy), 0.35); }
@@ -551,17 +560,24 @@ glc.addEventListener('pointerup', e => {
   if (performance.now() - downAt < 260 && Math.hypot(e.clientX - downX, e.clientY - downY) < 6 && toWorld(e.clientX, e.clientY)) { U.uKickPos.value.set(hit.x, hit.y); U.uKick.value = 1; }
 });
 
+let hMax = 0, wPrev = 0;
+const svhProbe = document.getElementById('svh');
+function viewH(w) {                                    // on phones the toolbar collapses while scrolling; keep the biggest height so the sand isn't resized and reset
+  if (w > 700) { hMax = 0; return innerHeight; }
+  if (w !== wPrev) hMax = 0;
+  wPrev = w; hMax = Math.max(hMax, innerHeight); return hMax;
+}
 function size() {
-  const w = innerWidth, h = innerHeight;
+  const w = innerWidth, h = viewH(innerWidth);
   renderer.setSize(w, h, false); camera.aspect = w / h;
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   camera.position.setLength(Math.max(1.05 / t, 1.45 / (t * camera.aspect)));
   camera.clearViewOffset();
   if (w < 900) {                                        // phones: seat the picture inside the HUD frame, not the whole screen
     let F = frameBox(w, h);
-    if (F.b - F.t < 120) F = { l: 16, r: w - 16, t: 146, b: h - Math.min(barH, h * 0.52) - 8 };   // frame too short to draw: use the free space above the controls
-    const fw = F.r - F.l - 24, fh = F.b - F.t - 24;
-    if (fh >= 60) {
+    if (F.b - F.t < 120) F = w <= 700 ? null : { l: 16, r: w - 16, t: 146, b: h - Math.min(barH, h * 0.52) - 8 };   // frame too short to draw: tablets use the space above the controls; a landscape phone just uses the whole screen
+    const fw = F ? F.r - F.l - 24 : 0, fh = F ? F.b - F.t - 24 : 0;
+    if (F && fh >= 60) {
       const ppu = Math.min(fh / 2.1, fw / 2.9);        // pixels per world unit so the picture just fits the frame
       camera.position.setLength(h / (2 * t * ppu));
       camera.setViewOffset(w, h, w / 2 - (F.l + F.r) / 2, h / 2 - (F.t + F.b) / 2, w, h);
@@ -582,11 +598,12 @@ let ready = false, barH = 196;                                        // the con
   new ResizeObserver(() => { barH = barEl.getBoundingClientRect().height;
     document.documentElement.style.setProperty('--barh', barH + 'px'); if (typeof size === 'function' && ready) size(); }).observe(barEl); }
 function frameBox(w, h) {
-  const narrow = w < 900, bot = narrow ? Math.min(barH + 28, h * 0.58) : Math.max(152, barH + 28);
+  const narrow = w < 900, hero = svhProbe.offsetHeight || h;
+  const bot = w <= 700 ? h - hero + 72 + 24 : narrow ? Math.min(barH + 28, h * 0.58) : Math.max(152, barH + 28);
   return { l: narrow ? 16 : 150, r: w - (narrow ? 16 : 150), t: narrow ? 166 : 74, b: h - bot };
 }
 function overlay() {
-  const w = innerWidth, h = innerHeight, ink = S.white ? 'rgba(18,18,20,' : 'rgba(233,232,228,';
+  const w = innerWidth, h = viewH(innerWidth), ink = S.white ? 'rgba(18,18,20,' : 'rgba(233,232,228,';
   hx.clearRect(0, 0, w, h); hx.font = '500 10px Manrope, sans-serif'; hx.textBaseline = 'middle';
   if ('letterSpacing' in hx) hx.letterSpacing = '1.5px';
   const F = frameBox(w, h);
